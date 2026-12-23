@@ -1,0 +1,212 @@
+using System;
+using System.Collections.Generic;
+using FerramAerospaceResearch;
+using FerramAerospaceResearch.FARAeroComponents;
+using HarmonyLib;
+using UnityEngine;
+
+namespace ferram4
+{
+    /// <summary>
+    ///     Wing model for the one-part Orbiter whose lift and drag coefficients come from NASA wind tunnel tables.
+    ///     Stock FAR keeps the methods to override private, so the Harmony patches at the end of this file put the
+    ///     table's coefficients in place of FAR's, for this module only.
+    /// </summary>
+    public class FARSpaceShuttleAerodynamicModel : FARWingAerodynamicModel
+    {
+        /*
+        "Aerodynamic design data book, Volume 1M: Orbiter vehicle STS-1", November 1980, NASA 19810067693
+        Lift: figures 4.1.2.1-1 to -4. Drag: figures 4.1.2.2-1 to -4.
+        Reference area 2690 sq ft (249.9 m2): the part's MAC * b_2 must equal it.
+        These are for the WHOLE orbiter, all control surfaces neutral and speed brake at 25 deg.
+        The source stops at Mach 20 (held above), at 25 deg below Mach 2, 30 deg below Mach 3 and 45 deg below Mach 5.
+        Above those angles the numbers are an estimate: axial force coefficient held, normal force coefficient growing
+        as it does at Mach 3 (Mach 5 for the Mach 3 and 4 rows), less so below Mach 2, a quarter of it at Mach 0.6.
+        */
+
+        private static readonly double[] shuttleAoAArr = { @AOA@ };
+
+        private static readonly double[] shuttleMachArr = { @MACH@ };
+
+        private static readonly double[,] shuttleClTable =
+        {
+@CL@
+        };
+
+        private static readonly double[,] shuttleCdTable =
+        {
+@CD@
+        };
+
+        /*
+        What the Orbiter part must not give because FAR already gives it for the other parts: the tail, elevons, body flap,
+        OMS pods, engines and gear, controls neutral. Minus the rest_cl and rest_cd that ShuttleCoefficientExporter
+        measures (FAR 0.17.0.0): to be measured again if those parts, their configs or FAR's wing model change.
+        */
+        private static readonly double[,] shuttleDeltaClTable =
+        {
+@DCL@
+        };
+
+        private static readonly double[,] shuttleDeltaCdTable =
+        {
+@DCD@
+        };
+
+        /// <summary> Set by the exporter only: the module then gives no force, leaving what FAR adds around it </summary>
+        internal static bool Muted;
+
+        public static double[] AoAPoints => (double[])shuttleAoAArr.Clone();
+        public static double[] MachPoints => (double[])shuttleMachArr.Clone();
+
+        // so that the end points of the table still count as inside it after the conversions to radians and back
+        private const double Tolerance = 1e-4;
+
+        /// <summary>
+        ///     Coefficients of the Orbiter part (or NASA's, for the whole orbiter), linear in Mach and angle of attack.
+        ///     The first and last Mach are held beyond the table's ends. False outside its angles of attack.
+        /// </summary>
+        public static bool TryGetCoefficients(double mach, double aoaDeg, out double cl, out double cd, bool wholeOrbiter = false)
+        {
+            cl = cd = 0;
+            mach = Math.Min(Math.Max(mach, shuttleMachArr[0]), shuttleMachArr[shuttleMachArr.Length - 1]);
+            if (!Locate(shuttleMachArr, mach, out int m, out double fm) || !Locate(shuttleAoAArr, aoaDeg, out int a, out double fa))
+                return false;
+
+            cl = Interpolate(shuttleClTable, m, fm, a, fa);
+            cd = Interpolate(shuttleCdTable, m, fm, a, fa);
+            if (wholeOrbiter)
+                return true;
+
+            cl += Interpolate(shuttleDeltaClTable, m, fm, a, fa);
+            cd += Interpolate(shuttleDeltaCdTable, m, fm, a, fa);
+            return true;
+        }
+
+        private static bool Locate(double[] points, double value, out int index, out double fraction)
+        {
+            index = 0;
+            fraction = 0;
+            int last = points.Length - 1;
+            // written so that NaN is outside too
+            if (!(value >= points[0] - Tolerance && value <= points[last] + Tolerance))
+                return false;
+
+            while (index < last - 1 && points[index + 1] < value)
+                index++;
+            fraction = Math.Min(Math.Max((value - points[index]) / (points[index + 1] - points[index]), 0), 1);
+            return true;
+        }
+
+        private static double Interpolate(double[,] table, int m, double fm, int a, double fa)
+        {
+            double low = table[m, a] + (table[m + 1, a] - table[m, a]) * fm;
+            double high = table[m, a + 1] + (table[m + 1, a + 1] - table[m, a + 1]) * fm;
+            return low + (high - low) * fa;
+        }
+
+        // The tables have the fuselage's forces in them, so FAR's voxel body forces on the Orbiter part come on top of
+        // them. They are cancelled once the external tank is gone; the launch stack keeps them.
+        private static readonly Func<Part, Vector3, Vector3> NoBodyForces = (part, force) => Vector3.zero;
+
+        private Vessel checkedVessel;
+        private int checkedPartCount = -1;
+
+        // the base class has private Unity messages of its own (Update), which one of the same name here would hide
+        private void LateUpdate()
+        {
+            List<Part> parts;
+            if (HighLogic.LoadedSceneIsFlight)
+                parts = vessel != null ? vessel.parts : null;
+            else if (HighLogic.LoadedSceneIsEditor && EditorLogic.fetch != null && EditorLogic.fetch.ship != null)
+                parts = EditorLogic.fetch.ship.parts;
+            else
+                parts = null;
+
+            if (parts == null || parts.Count == checkedPartCount && vessel == checkedVessel)
+                return;
+
+            var body = part.FindModuleImplementing<FARAeroPartModule>();
+            if (body == null)
+                return;
+
+            checkedPartCount = parts.Count;
+            checkedVessel = vessel;
+
+            bool hasTank = parts.Exists(p => p != null && p.partInfo != null &&
+                                             (p.partInfo.name == "ShuttleExtTank" || p.partInfo.name == "ET"));
+            Func<Part, Vector3, Vector3> current = FARAPI.GetPartAeroForceModifier(part);
+            if (!hasTank && current != NoBodyForces)
+                FARAPI.SetPartAeroForceModifier(part, NoBodyForces);
+            else if (hasTank && current == NoBodyForces)
+                FARAPI.SetPartAeroForceModifier(part, null);
+            else
+                return;
+            Debug.Log("[FARShuttleAerodynamicModel] Orbiter body forces " + (hasTank ? "on: external tank attached" : "cancelled: no external tank"));
+        }
+
+        // ReSharper disable InconsistentNaming
+        [HarmonyPatch(typeof(FARWingAerodynamicModel), "CalculateCoefficients")]
+        private static class CoefficientsPatch
+        {
+            // FAR's working values, one set per solver thread (internal in FAR)
+            private static readonly Func<FARWingAerodynamicModel, WingScratch> GetScratch =
+                (Func<FARWingAerodynamicModel, WingScratch>)Delegate.CreateDelegate(
+                    typeof(Func<FARWingAerodynamicModel, WingScratch>),
+                    AccessTools.PropertyGetter(typeof(FARWingAerodynamicModel), "_scratch"));
+
+            private static void Postfix(FARWingAerodynamicModel __instance, double MachNumber, double AoA)
+            {
+                if (!(__instance is FARSpaceShuttleAerodynamicModel))
+                    return;
+
+                WingScratch scratch = GetScratch(__instance);
+                if (Muted)
+                {
+                    scratch.Cl = scratch.Cd = 0;
+                    return;
+                }
+
+                if (!TryGetCoefficients(MachNumber, AoA * 180 / Math.PI, out double cl, out double cd))
+                    return;
+
+                // Used as they are: the wind tunnel data has the stall and the wing-body interference in it already
+                scratch.Cl = cl;
+                scratch.Cd = cd;
+                scratch.AerodynamicCenter = scratch.CurWingCentroid;
+            }
+        }
+
+        [HarmonyPatch(typeof(FARWingAerodynamicModel), "CalculateAerodynamicCenter")]
+        private static class AerodynamicCenterPatch
+        {
+            private static bool Prefix(FARWingAerodynamicModel __instance, Vector3d WC, ref Vector3d __result)
+            {
+                if (!(__instance is FARSpaceShuttleAerodynamicModel))
+                    return true;
+
+                //very brutal
+                __result = WC;
+                return false;
+            }
+        }
+        // ReSharper restore InconsistentNaming
+    }
+
+    [KSPAddon(KSPAddon.Startup.Instantly, true)]
+    public class FARShuttlePatcher : MonoBehaviour
+    {
+        private void Awake()
+        {
+            try
+            {
+                new Harmony("SpaceShuttleSystem.FARShuttleAerodynamicModel").PatchAll(typeof(FARShuttlePatcher).Assembly);
+                Debug.Log("[FARShuttleAerodynamicModel] FAR patched");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[FARShuttleAerodynamicModel] Could not patch FAR, the Orbiter will use FAR's own wing model: " + ex);
+            }
+        }
+    }
+}
