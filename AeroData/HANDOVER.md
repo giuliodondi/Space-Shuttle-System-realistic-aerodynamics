@@ -1,0 +1,122 @@
+# Shuttle Orbiter aerodynamics: status and handover
+
+Status on 23 December 2026.
+
+## Where things stand
+
+- The mod no longer needs the custom Ferram (FAR) fork. Its own DLL overrides stock FAR 0.17.0.0 through Harmony.
+- In the KSP editor, the assembled orbiter matches NASA's lift, drag and pitching moment at all 475 table points, with neutral surfaces and the speed brake closed.
+- **It has not been flight tested.** No entry, sideslip or landing has been checked with this model.
+- The model is commit `ee98da3` on branch `stock-far-nasa-aero`; this folder was added in the commit after it. `master` is untouched and there is no pull request.
+- The DLL and `Fuselage.cfg` in the KSP install (`D:\Steam\steamapps\common\Kerbal Space Program -1.12.5`) are the committed ones.
+
+## Next steps
+
+1. **Test entry.** Watch pitch trim at 40° from Mach 25 to 10, the roll reversals, trim from Mach 3 to 1, and ranging.
+2. **Glide test** at a steady 250–300 kt, speed brake closed and then fully open. Record speed, sink rate and angle of attack.
+3. **Decide on the open speed brake** (see Known limits).
+4. **Before merging to `master`:** point the README to stock FAR 0.17 and Harmony, then archive the fork. The commit message says the closed brake was only checked offline; it has since been checked in the editor.
+5. **Add a licence** to the repo. FAR's maintainers said the lack of one stops them using the parts in their tests.
+
+## Decisions made
+
+| Topic | Decision |
+|---|---|
+| FAR fork | Retired, not rebased |
+| Rudder | Stays a stock control surface: the split panels need two modules on one part, which FAR does not allow |
+| Speed brake | Baseline is closed. NASA's basic tables are at 25°, and that made the glide too steep |
+| High-altitude L/D loss | Left out on purpose: the orbiter should over-perform rather than under-perform |
+| Body forces with the external tank on | FAR's normal ones are kept, and the pitching moment fix is off |
+
+## How the model works
+
+FAR adds its own forces for the tail, elevons, body flap, OMS pods and engines. NASA's tables describe the whole vehicle, so the Orbiter part supplies the difference:
+
+    Orbiter part = NASA table + change to closed brake - what FAR adds for the other parts
+
+- **Lift and drag** replace FAR's wing coefficients, with no FAR stall or interference factors on top.
+- **Pitching moment** is set by choosing where the force acts, about a fixed point on the part. It therefore stays right as the centre of mass moves.
+- **FAR's body forces** on the Orbiter part are cancelled when no `ShuttleExtTank` or `ET` is on the vessel. This also removes the fuselage's side force, because FAR cannot separate it from lift.
+- **Exporter:** Ctrl+Alt+E in the editor writes `PluginData\shuttle_coefficients.csv` next to the DLL. `full_*` is the craft as flown, `nasa_*` is the target, and `rest_*` is what FAR adds around the Orbiter part.
+
+### Reference values
+
+| Item | Value |
+|---|---|
+| Reference area | 249.9 m² (2690 sq ft), as `MAC 10.505` × `b_2 23.79` |
+| Moment chord | 12.058 m (39.56 ft) |
+| Moment reference | Station X1076.7, waterline 375 in; part frame y = −5.79, z = +0.575 m |
+| Station to part frame | y = 21.56 m − station; z = 10.10 m − waterline (y to the nose, z to the belly) |
+
+The station mapping comes from the cargo bay bulkheads, elevon and body flap hinges and OMS engines, which agree within about 0.2 m. The main engine nodes are about 1.3 m off it and were not used.
+
+## Results
+
+L/D of the whole orbiter:
+
+| Condition | Now | Reference |
+|---|---|---|
+| Mach 10 and 20, 30° | 1.45 | 1.42 (NASA trimmed prediction, Mach 8–12) |
+| Mach 10 and 20, 35° | 1.26 | 1.23 (same) |
+| Mach 10 and 20, 40° | 1.08 | 1.05 (same) |
+| Mach 0.25, 10° (best) | 4.58 | about 4.65 predicted for STS-2 at Mach 0.42, brake nearly closed |
+
+Average error between table points, where NASA has data: 0.002 in CL, 0.001 in CD, 0.0015 in Cm. The largest are 0.037, 0.025 and 0.032, outside normal flight angles.
+
+### Centre of mass
+
+The real aft limit is about X1109. The first two rows are from exports, the others are estimates.
+
+| Loading | Station |
+|---|---|
+| Full OMS tanks | X1148: expect a strong pitch-up |
+| Nearly empty OMS and RCS, with entry reserves | X1113 |
+| Same, with a 2 t docking adapter at the front of the bay | about X1099 |
+| Empty OMS tanks | about X1095 |
+
+Fly entry with nearly empty OMS tanks, and preferably with the adapter.
+
+## Known limits
+
+- **Open speed brake, probably too weak.** NASA's full opening adds about 0.058 to CD at Mach 0.25. From KSP's drag curves the stock panels seem to give far less, partly because of `authorityLimiter = 38`. This is an estimate, not a measurement. A possible fix is for the module to read the panel angle and add NASA's increments, which are already extracted.
+- **Sideslip and yaw** are the least certain part, because the fuselage gives no side force.
+- **High angles at low Mach** have no NASA data: above 25° below Mach 2, 30° below Mach 3 and 45° below Mach 5. Those cells are estimates.
+- **Mach 25 and 30** repeat Mach 20, where the source stops.
+- **High altitude:** real L/D at 40° falls from 1.08 to about 1.04 at 75 km and 0.98 at 85 km. The data to add this is in the `viscous` and `altitude` sheets.
+- **Subsonic pitch** is slightly unstable, as on the real orbiter, so keep SAS or an autopilot on.
+
+## When to recalibrate
+
+Redo it if FAR's version or settings change, or if the tail, elevon, flap, OMS or engine parts or their FAR settings change. That includes FAR's newer "Recommended" options, and `pitchaxisDueToAoA`, which moves the elevons and flap with angle of attack.
+
+Fuel load does not matter. For the export, keep the gear up, the payload bay closed and no external tank.
+
+1. Load `shuttle orbiter` in the SPH, wait for FAR's analysis, and press Ctrl+Alt+E.
+2. In `AeroData/calibration`, run `python generate.py <export.csv> <out.cs>` (needs numpy).
+3. Replace `FARSpaceShuttleAerodynamicModel.cs` with the result. **Code edits belong in `model2.tmpl`, `gen3.py` or `gen4.py`,** or the next run will lose them.
+4. Build the project with `msbuild /p:Configuration=Release /p:KSPRoot="<KSP folder>"`, and copy the DLL in with KSP closed.
+5. Export again and run `python check_export.py <new.csv> <previous.csv>`. Errors at table points should be about 0.00001.
+
+`generate.py` was checked against the committed source: same code, with numbers within 0.00001.
+
+## Files
+
+Paths are from the root of the repo.
+
+| Path | Contents |
+|---|---|
+| `FARShuttleAerodynamicModel/` | Source of the DLL. `.vs` and `obj` in it are leftovers; do not commit them |
+| `AeroData/orbiter_coefs.ods` | Original lift, drag and L/D spreadsheet, unmodified |
+| `AeroData/orbiter_coefs_clean.ods` | Cleaned version, checked against the scans. This is the lift and drag source |
+| `AeroData/orbiter_moment_speedbrake.ods` | Pitching moment, speed brake at all settings, viscous and altitude tables |
+| `AeroData/calibration/` | Table generator, NASA inputs, the four exports and offline test scripts |
+
+Not in the repo: `E:\Documents\space_shuttle_system\backup_ksp_install\Fuselage.cfg`, the KSP install's file from before this work.
+
+## Sources
+
+- **Aerodynamic Design Data Book, Volume 1M, Orbiter STS-1** (November 1980): archive.org, `nasa_techdoc_19810067693`. Basic pitching moment is in figures 4.1.1.3-1 to -5. Speed brake increments start at figures 4.1.1.1-67, 4.1.1.2-66 and 4.1.1.3-73.
+- **NASA CP-2283:** STS-4 flight results used for comparison.
+- **FAR:** `KSPModStewards/Ferram-Aerospace-Research`, tag `v0.17.0.0_Maxwell`.
+
+One data point is a best guess from a faint scan: CD at −10°, Mach 0.85 (0.18054). About 7% of the speed brake values did not match the scan's text layer. They were read by eye from the page images and could still hold small digit errors.
