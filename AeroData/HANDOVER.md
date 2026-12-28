@@ -7,7 +7,7 @@ Status on 23 December 2026.
 - The mod no longer needs the custom Ferram (FAR) fork. Its own DLL overrides stock FAR 0.17.0.0 through Harmony.
 - In the KSP editor, the assembled orbiter matches NASA's lift, drag and pitching moment at all 475 table points, with neutral surfaces and the speed brake closed.
 - **It has not been flight tested.** No entry, sideslip or landing has been checked with this model.
-- The model is commit `7aa8fb2` on branch `stock-far-nasa-aero`; this folder was added in the commit after it. `master` is untouched and there is no pull request.
+- The model is commit `1ba8e8b` on branch `stock-far-nasa-aero`; this folder was added in the commit after it. `master` is untouched and there is no pull request.
 - **Development install, from 27 December 2026:** `D:\Steam\steamapps\common\Kerbal Space Program -1.12.5 principia`. Test there; the DPS mod is built against it too.
 - **Deploy every change to both installs**, that one and `D:\Steam\steamapps\common\Kerbal Space Program -1.12.5`. On 27 December 2026 the mod files in both were the committed ones.
 
@@ -66,14 +66,16 @@ Average error between table points, where NASA has data: 0.002 in CL, 0.001 in C
 
 ### Centre of mass
 
-The real aft limit is about X1109. The first two rows are from exports, the others are estimates.
+The real aft limit is about X1109. All rows are calculated for the orbiter masses of 28 December 2026, 10.9 t more in the hull; measure them again in the editor. The first two start from exports made before that.
 
-| Loading | Station |
-|---|---|
-| Full OMS tanks | X1148: expect a strong pitch-up |
-| Nearly empty OMS and RCS, with entry reserves | X1113 |
-| Same, with a 2 t docking adapter at the front of the bay | about X1099 |
-| Empty OMS tanks | about X1095 |
+| Loading | Station | Before the mass change |
+|---|---|---|
+| Full OMS tanks | X1142: expect a strong pitch-up | X1148 |
+| Nearly empty OMS and RCS, with entry reserves | X1110 | X1113 |
+| Same, with a 2 t docking adapter at the front of the bay | about X1098 | about X1099 |
+| Empty OMS tanks | about X1094 | about X1095 |
+
+The mass does not touch the tables: they are coefficients, and the pitching moment is taken about a fixed point of the part. Stock FAR uses the mass of a part only to limit forces that are too large for one physics step, and takes the strength of wings from their area. The exports stay valid, because each states its own centre of mass. What changes is the flight: about 7% faster at the same angle of attack, and entry about 1 km lower at the same speed.
 
 Fly entry with nearly empty OMS tanks, and preferably with the adapter.
 
