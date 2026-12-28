@@ -66,7 +66,7 @@ Average error between table points, where NASA has data: 0.002 in CL, 0.001 in C
 
 ### Centre of mass
 
-The real aft limit is about X1109. Calculated for Discovery with a crew of five, from an export of 28 December 2026 that measured X1105 for the empty orbiter, before its centre of mass was moved to X1090. Measure again with an export.
+The real aft limit is about X1109. Calculated for Discovery with a crew of five, from an export of 28 December 2026 that measured X1105 for the empty orbiter, before its centre of mass was moved to X1090. A later export confirmed the move: X1089 measured and X1089 calculated, empty with the Ku antenna, no crew and the old cabin air described below.
 
 | Loading | Station |
 |---|---|
