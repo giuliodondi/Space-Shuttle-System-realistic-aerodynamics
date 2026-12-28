@@ -7,7 +7,7 @@ Status on 23 December 2026.
 - The mod no longer needs the custom Ferram (FAR) fork. Its own DLL overrides stock FAR 0.17.0.0 through Harmony.
 - In the KSP editor, the assembled orbiter matches NASA's lift, drag and pitching moment at all 475 table points, with neutral surfaces and the speed brake closed.
 - **It has not been flight tested.** No entry, sideslip or landing has been checked with this model.
-- The model is commit `ee1d6f2` on branch `stock-far-nasa-aero`; this folder was added in the commit after it. `master` is untouched and there is no pull request.
+- The model is commit `158dbad` on branch `stock-far-nasa-aero`; this folder was added in the commit after it. `master` is untouched and there is no pull request.
 - **Development install, from 27 December 2026:** `D:\Steam\steamapps\common\Kerbal Space Program -1.12.5 principia`. Test there; the DPS mod is built against it too.
 - **Deploy every change to both installs**, that one and `D:\Steam\steamapps\common\Kerbal Space Program -1.12.5`. On 27 December 2026 the mod files in both were the committed ones.
 
