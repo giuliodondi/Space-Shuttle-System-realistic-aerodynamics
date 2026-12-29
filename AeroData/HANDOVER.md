@@ -1,12 +1,12 @@
 # Shuttle Orbiter aerodynamics: status and handover
 
-Status on 23 December 2026.
+Status on 29 December 2026.
 
 ## Where things stand
 
 - The mod no longer needs the custom Ferram (FAR) fork. Its own DLL overrides stock FAR 0.17.0.0 through Harmony.
 - In the KSP editor, the assembled orbiter matches NASA's lift, drag and pitching moment at all 475 table points, with neutral surfaces and the speed brake closed.
-- **It has not been flight tested.** No entry, sideslip or landing has been checked with this model.
+- **One entry flown, on 29 December 2026,** down to 79 km and Mach 26. It showed three things the editor cannot show: a stock lifting module on the Orbiter part (removed the same day, not yet flown without it), more drag than the tables in thin air, and no real sideslip behaviour (see Known limits). Nothing below Mach 26 has been flown.
 - The model is commit `d455114` on branch `stock-far-nasa-aero`; this folder was added in the commit after it. `master` is untouched and there is no pull request.
 - **Development install, from 27 December 2026:** `D:\Steam\steamapps\common\Kerbal Space Program -1.12.5 principia`. Test there; the DPS mod is built against it too.
 - **Deploy every change to both installs**, that one and `D:\Steam\steamapps\common\Kerbal Space Program -1.12.5`. On 27 December 2026 the mod files in both were the committed ones.
@@ -36,6 +36,7 @@ FAR adds its own forces for the tail, elevons, body flap, OMS pods and engines. 
     Orbiter part = NASA table + change to closed brake - what FAR adds for the other parts
 
 - **Lift and drag** replace FAR's wing coefficients, with no FAR stall or interference factors on top.
+- **Neutral elevons and flap** are at 10% of the angle of attack, by `pitchaxisDueToAoA = 10`: +4° at 40°. The export had them there, so FAR's `ControlDeflection` minus that part is NASA's deflection. Keep the setting at 10, also in flight.
 - **Pitching moment** is set by choosing where the force acts, about a fixed point on the part. It therefore stays right as the centre of mass moves.
 - **FAR's body forces** on the Orbiter part are cancelled when no `ShuttleExtTank` or `ET` is on the vessel. This also removes the fuselage's side force, because FAR cannot separate it from lift.
 - **Exporter:** Ctrl+Alt+E in the editor writes `PluginData\shuttle_coefficients.csv` next to the DLL. `full_*` is the craft as flown, `nasa_*` is the target, and `rest_*` is what FAR adds around the Orbiter part.
@@ -84,7 +85,8 @@ Fly entry with nearly empty OMS tanks.
 ## Known limits
 
 - **Open speed brake, probably too weak.** NASA's full opening adds about 0.058 to CD at Mach 0.25. From KSP's drag curves the stock panels seem to give far less, partly because of `authorityLimiter = 38`. This is an estimate, not a measurement. A possible fix is for the module to read the panel angle and add NASA's increments, which are already extracted.
-- **Sideslip and yaw** are the least certain part, because the fuselage gives no side force.
+- **Sideslip and yaw** are not NASA's, because the fuselage gives no side force. Measured at Mach 26: yaw from sideslip +0.0018 per degree (NASA -0.0015), roll from sideslip about 0 (NASA -0.0021). Tables for them are postponed, to be discussed with the user.
+- **Drag in thin air** is too high, by about 0.3 in CD at 91 km. Part of it is known: in flight FAR raises friction with falling density and multiplies the other parts' body drag by KSP's `pseudoReDragMult`, 1.8 at 91 km; its editor solver does neither. Above about 88 km a part has no explanation yet.
 - **High angles at low Mach** have no NASA data: above 25° below Mach 2, 30° below Mach 3 and 45° below Mach 5. Those cells are estimates.
 - **Mach 25 and 30** repeat Mach 20, where the source stops.
 - **High altitude:** real L/D at 40° falls from 1.08 to about 1.04 at 75 km and 0.98 at 85 km. The data to add this is in the `viscous` and `altitude` sheets.
