@@ -304,7 +304,6 @@ namespace ferram4
 
         /// <summary> The data book's mean aerodynamic chord in m </summary>
         internal const double ReferenceChord = 12.058;
-
         /// <summary> The data book's wing span in m, for yawing and rolling moments </summary>
         internal const double ReferenceSpan = 23.791;
 
@@ -349,10 +348,6 @@ namespace ferram4
             { 0.00024, -0.00003, -0.00016, -0.00030, -0.00043, -0.00046, -0.00054, -0.00069, -0.00077, -0.00085, -0.00088, -0.00091, -0.00108, -0.00125, -0.00154, -0.00179, -0.00202, -0.00212, -0.00216 },   // Mach 30
         };
 
-        [KSPField(isPersistant = true, guiActive = true, guiName = "NASA sideslip above Mach 5")]
-        [UI_Toggle(scene = UI_Scene.Flight, enabledText = "On", disabledText = "Off")]
-        public bool nasaSideslip = true;
-
         /// <summary>
         ///     Torque in kN m, in the part's own frame, for a velocity through the air in the same frame. Fades in with Mach,
         ///     is held beyond 10 deg of sideslip and fades out within 10 deg past the table's angles of attack.
@@ -387,7 +382,7 @@ namespace ferram4
         public override void FixedUpdate()
         {
             base.FixedUpdate();
-            if (!nasaSideslip || !withoutTank || !HighLogic.LoadedSceneIsFlight || !FlightGlobals.ready || GetShielded())
+            if (!withoutTank || !HighLogic.LoadedSceneIsFlight || !FlightGlobals.ready || GetShielded())
                 return;
 
             Rigidbody body = part.Rigidbody;

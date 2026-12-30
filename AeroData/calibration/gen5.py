@@ -41,10 +41,6 @@ rep('        /// <summary> Set by the exporter only','''        /*
 %s
         };
 
-        [KSPField(isPersistant = true, guiActive = true, guiName = "NASA sideslip above Mach 5")]
-        [UI_Toggle(scene = UI_Scene.Flight, enabledText = "On", disabledText = "Off")]
-        public bool nasaSideslip = true;
-
         /// <summary>
         ///     Torque in kN m, in the part's own frame, for a velocity through the air in the same frame. Fades in with Mach,
         ///     is held beyond 10 deg of sideslip and fades out within 10 deg past the table's angles of attack.
@@ -79,7 +75,7 @@ rep('        /// <summary> Set by the exporter only','''        /*
         public override void FixedUpdate()
         {
             base.FixedUpdate();
-            if (!nasaSideslip || !withoutTank || !HighLogic.LoadedSceneIsFlight || !FlightGlobals.ready || GetShielded())
+            if (!withoutTank || !HighLogic.LoadedSceneIsFlight || !FlightGlobals.ready || GetShielded())
                 return;
 
             Rigidbody body = part.Rigidbody;

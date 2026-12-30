@@ -8,7 +8,8 @@ Status on 30 December 2026.
 - In the KSP editor, the assembled orbiter matches NASA's lift, drag and pitching moment at all 475 table points, with neutral surfaces and the speed brake closed.
 - **One entry flown, on 29 December 2026,** down to 79 km and Mach 26. It showed three things the editor cannot show: a stock lifting module on the Orbiter part (removed the same day, not yet flown without it), more drag than the tables in thin air, and no real sideslip behaviour (see Known limits). Nothing below Mach 26 had been flown then.
 - **Second entry, 30 December 2026,** down to Mach 2.4, without the lifting module: lift and drag within about 3 % of the tables from 77 km to Mach 4, 6 % near Mach 3. More drag than the tables remains above 77 km.
-- **New, not yet run in KSP:** NASA's yaw and roll from sideslip above Mach 5, and NASA's rudder and speed brake forces (see How the model works). Tested on the compiled DLL outside the game. ShuttleDps flies them in its simulator first, then they are to be installed.
+- **Third entry, 30 December 2026,** down to Mach 2.5, with NASA's sideslip moments and rudder and brake forces: yaw from sideslip above Mach 10 -0.0014 to -0.0018 per degree (table -0.0015), roll up to about 25 % weaker than the table. Rudder yaw close to the table at Mach 3 to 3.6, about a third weaker at Mach 2.6, brake closed (less certain). Brake drag 1.04 times NASA's between Mach 2.5 and 5, once the drag of the elevons and flap trimming it is taken out; trimmed, opening the brake adds about twice its own drag. Drag above 80 km is still too high.
+- **Not flown yet:** anything below Mach 2.4.
 - The model is commit `d455114` on branch `stock-far-nasa-aero`; this folder was added in the commit after it. `master` is untouched and there is no pull request.
 - **Development install, from 27 December 2026:** `D:\Steam\steamapps\common\Kerbal Space Program -1.12.5 principia`. Test there; the DPS mod is built against it too.
 - **Deploy every change to both installs**, that one and `D:\Steam\steamapps\common\Kerbal Space Program -1.12.5`. On 27 December 2026 the mod files in both were the committed ones.
@@ -42,7 +43,7 @@ FAR adds its own forces for the tail, elevons, body flap, OMS pods and engines. 
 - **Neutral elevons and flap** are at 10% of the angle of attack, by `pitchaxisDueToAoA = 10`: +4° at 40°. The export had them there, so FAR's `ControlDeflection` minus that part is NASA's deflection. Keep the setting at 10, also in flight.
 - **Pitching moment** is set by choosing where the force acts, about a fixed point on the part. It therefore stays right as the centre of mass moves.
 - **FAR's body forces** on the Orbiter part are cancelled when no `ShuttleExtTank` or `ET` is on the vessel. This also removes the fuselage's side force, because FAR cannot separate it from lift.
-- **Sideslip:** in flight without the tank, the Orbiter part adds a yaw and roll torque, NASA's minus what the game gives by itself (`shuttle_sideslip.csv` of the exporter). Moments are held beyond 10° of sideslip. FAR's editor graphs do not show it. It has an On/Off button on the Orbiter part.
+- **Sideslip:** in flight without the tank, the Orbiter part adds a yaw and roll torque, NASA's minus what the game gives by itself (`shuttle_sideslip.csv` of the exporter). Moments are held beyond 10° of sideslip. FAR's editor graphs do not show it.
 - **Rudder and speed brake:** the module reads the true panel angles; their mean is the rudder, their difference the brake opening. NASA's angles are in the horizontal plane: 87.2° between the panels, the end of the tables, is 98.6° about the hinge. The forces are put on the Orbiter part, about the moment reference. Everything is the change from brake closed, rudder neutral.
 - **Generators:** `calibration/gen5.py` (sideslip, on a source without it) and `gen6.py` with `rudder.tmpl` (rudder and brake). NASA's values are in `calibration/nasa`.
 - **Exporter:** Ctrl+Alt+E in the editor writes `PluginData\shuttle_coefficients.csv` next to the DLL. `full_*` is the craft as flown, `nasa_*` is the target, and `rest_*` is what FAR adds around the Orbiter part.
@@ -90,7 +91,7 @@ Fly entry with nearly empty OMS tanks.
 
 ## Known limits
 
-- **Rudder and speed brake** have not been seen in KSP with their new forces. With them the full brake adds 0.056 to the axial force coefficient at Mach 0.25, as in the data book. ShuttleDps limits the rudder to 18°; the real one goes to 27.1°.
+- **Rudder and speed brake** have not been flown below Mach 2.5 with their new forces. The full brake adds 0.056 to the axial force coefficient at Mach 0.25, as in the data book. ShuttleDps limits the rudder to 18°; the real one goes to 27.1°.
 - **Sideslip:** below Mach 5 it is the game's own, not NASA's: at Mach 4 yaw +0.0013 to +0.0015 and roll -0.0007 per degree. Side force is the game's everywhere, about half of NASA's at Mach 10 to 25 and 30 to 40° angle of attack. NASA's change of the yaw and roll values above 91 km is left out: the air pressure there is too low to matter.
 - **Drag in thin air** is too high, by about 0.3 in CD at 91 km. Part of it is known: in flight FAR raises friction with falling density and multiplies the other parts' body drag by KSP's `pseudoReDragMult`, 1.8 at 91 km; its editor solver does neither. Above about 88 km a part has no explanation yet.
 - **High angles at low Mach** have no NASA data: above 25° below Mach 2, 30° below Mach 3 and 45° below Mach 5. Those cells are estimates.
