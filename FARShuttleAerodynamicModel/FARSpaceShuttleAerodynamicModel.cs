@@ -305,12 +305,103 @@ namespace ferram4
         /// <summary> The data book's mean aerodynamic chord in m </summary>
         internal const double ReferenceChord = 12.058;
 
+        /// <summary> The data book's wing span in m, for yawing and rolling moments </summary>
+        internal const double ReferenceSpan = 23.791;
+
         /// <summary>
         ///     The data book's moment reference point in the part's own frame (y to the nose, z to the belly), in m.
         ///     Found from the cargo bay bulkheads, elevon and body flap hinges and OMS gimbals of the model:
         ///     y = 21.56 - fuselage station, z = 10.10 - waterline.
         /// </summary>
         internal static readonly Vector3d MomentReference = new Vector3d(0, -5.79, 0.575);
+
+        /*
+        What the Orbiter part adds per degree of sideslip (positive: wind from the right) so that the whole orbiter has
+        the data book's yawing (nose right) and rolling (right wing down) moment, body axes, about MomentReference.
+        Figures 4.2.1.2-18 to -27 and 4.2.1.3-18 to -27, minus the full_cn and full_cl ShuttleCoefficientExporter measures
+        in shuttle_sideslip.csv without this: to be measured again if the parts, their configs or FAR's wing model change.
+        */
+        private const double SideslipFromMach = 5;
+        private const double SideslipFullMach = 10;
+        private const double MaxSideslip = 10;
+
+        private static readonly double[] sideslipMachArr = { 5, 8, 10, 15, 20, 25, 30 };
+
+        private static readonly double[,] sideslipYawTable =
+        {
+            { 0.00104, 0.00040, 0.00005, -0.00027, -0.00062, -0.00084, -0.00116, -0.00153, -0.00168, -0.00187, -0.00217, -0.00249, -0.00273, -0.00291, -0.00310, -0.00269, -0.00276, -0.00317, -0.00344 },   // Mach 5
+            { -0.00064, -0.00058, -0.00062, -0.00066, -0.00078, -0.00086, -0.00090, -0.00097, -0.00138, -0.00184, -0.00206, -0.00223, -0.00243, -0.00263, -0.00261, -0.00268, -0.00278, -0.00295, -0.00353 },   // Mach 8
+            { -0.00057, -0.00051, -0.00053, -0.00057, -0.00068, -0.00082, -0.00084, -0.00090, -0.00132, -0.00181, -0.00199, -0.00220, -0.00235, -0.00251, -0.00258, -0.00258, -0.00268, -0.00280, -0.00331 },   // Mach 10
+            { -0.00049, -0.00041, -0.00042, -0.00046, -0.00057, -0.00071, -0.00077, -0.00083, -0.00126, -0.00171, -0.00192, -0.00213, -0.00230, -0.00246, -0.00257, -0.00261, -0.00285, -0.00299, -0.00333 },   // Mach 15
+            { -0.00046, -0.00037, -0.00039, -0.00042, -0.00053, -0.00067, -0.00075, -0.00081, -0.00123, -0.00168, -0.00189, -0.00210, -0.00228, -0.00245, -0.00257, -0.00268, -0.00301, -0.00318, -0.00340 },   // Mach 20
+            { -0.00044, -0.00035, -0.00037, -0.00040, -0.00051, -0.00065, -0.00072, -0.00080, -0.00121, -0.00166, -0.00187, -0.00209, -0.00226, -0.00244, -0.00257, -0.00274, -0.00314, -0.00334, -0.00346 },   // Mach 25
+            { -0.00044, -0.00034, -0.00036, -0.00039, -0.00050, -0.00064, -0.00071, -0.00079, -0.00120, -0.00165, -0.00186, -0.00208, -0.00226, -0.00243, -0.00260, -0.00281, -0.00326, -0.00347, -0.00351 },   // Mach 30
+        };
+
+        private static readonly double[,] sideslipRollTable =
+        {
+            { 0.00060, 0.00039, 0.00023, 0.00005, -0.00016, -0.00028, -0.00029, -0.00036, -0.00048, -0.00060, -0.00078, -0.00096, -0.00103, -0.00110, -0.00138, -0.00164, -0.00193, -0.00227, -0.00258 },   // Mach 5
+            { 0.00041, 0.00014, 0.00001, -0.00012, -0.00023, -0.00025, -0.00034, -0.00052, -0.00060, -0.00068, -0.00078, -0.00088, -0.00095, -0.00101, -0.00143, -0.00177, -0.00189, -0.00201, -0.00216 },   // Mach 8
+            { 0.00035, 0.00008, -0.00005, -0.00019, -0.00030, -0.00032, -0.00041, -0.00057, -0.00065, -0.00073, -0.00076, -0.00079, -0.00095, -0.00112, -0.00140, -0.00162, -0.00180, -0.00187, -0.00198 },   // Mach 10
+            { 0.00029, 0.00002, -0.00011, -0.00026, -0.00038, -0.00041, -0.00049, -0.00065, -0.00073, -0.00081, -0.00083, -0.00086, -0.00103, -0.00119, -0.00148, -0.00171, -0.00191, -0.00199, -0.00207 },   // Mach 15
+            { 0.00026, -0.00000, -0.00014, -0.00028, -0.00041, -0.00044, -0.00052, -0.00068, -0.00075, -0.00083, -0.00086, -0.00089, -0.00106, -0.00122, -0.00152, -0.00175, -0.00197, -0.00205, -0.00212 },   // Mach 20
+            { 0.00025, -0.00002, -0.00015, -0.00030, -0.00042, -0.00045, -0.00053, -0.00069, -0.00077, -0.00085, -0.00088, -0.00090, -0.00107, -0.00124, -0.00153, -0.00178, -0.00200, -0.00209, -0.00214 },   // Mach 25
+            { 0.00024, -0.00003, -0.00016, -0.00030, -0.00043, -0.00046, -0.00054, -0.00069, -0.00077, -0.00085, -0.00088, -0.00091, -0.00108, -0.00125, -0.00154, -0.00179, -0.00202, -0.00212, -0.00216 },   // Mach 30
+        };
+
+        [KSPField(isPersistant = true, guiActive = true, guiName = "NASA sideslip above Mach 5")]
+        [UI_Toggle(scene = UI_Scene.Flight, enabledText = "On", disabledText = "Off")]
+        public bool nasaSideslip = true;
+
+        /// <summary>
+        ///     Torque in kN m, in the part's own frame, for a velocity through the air in the same frame. Fades in with Mach,
+        ///     is held beyond 10 deg of sideslip and fades out within 10 deg past the table's angles of attack.
+        /// </summary>
+        internal static Vector3d SideslipTorque(Vector3d velocity, double mach, double dynamicPressure, double area)
+        {
+            double weight = Math.Min((mach - SideslipFromMach) / (SideslipFullMach - SideslipFromMach), 1);
+            double speed = velocity.magnitude;
+            // written so that NaN is outside too
+            if (!(weight > 0 && speed > 0.1))
+                return Vector3d.zero;
+
+            const double degree = 180 / Math.PI;
+            double aoa = Math.Atan2(velocity.z, velocity.y) * degree;
+            double beta = Math.Asin(Math.Min(Math.Max(velocity.x / speed, -1), 1)) * degree;
+            beta = Math.Min(Math.Max(beta, -MaxSideslip), MaxSideslip);
+
+            double held = Math.Min(Math.Max(aoa, shuttleAoAArr[0]), shuttleAoAArr[shuttleAoAArr.Length - 1]);
+            weight *= Math.Max(1 - Math.Abs(aoa - held) / 10, 0);
+            mach = Math.Min(mach, sideslipMachArr[sideslipMachArr.Length - 1]);
+            if (!Locate(sideslipMachArr, mach, out int m, out double fm) || !Locate(shuttleAoAArr, held, out int a, out double fa))
+                return Vector3d.zero;
+
+            double scale = weight * beta * dynamicPressure * area * ReferenceSpan;
+            double yaw = Interpolate(sideslipYawTable, m, fm, a, fa) * scale;
+            double roll = Interpolate(sideslipRollTable, m, fm, a, fa) * scale;
+            // Unity's axes are left-handed: about the nose a positive torque lowers the left wing, about the belly it
+            // turns the nose left
+            return new Vector3d(0, -roll, -yaw);
+        }
+
+        public override void FixedUpdate()
+        {
+            base.FixedUpdate();
+            if (!nasaSideslip || !withoutTank || !HighLogic.LoadedSceneIsFlight || !FlightGlobals.ready || GetShielded())
+                return;
+
+            Rigidbody body = part.Rigidbody;
+            if (!body || !vessel || vessel.packed || !(part.atmDensity > 0) || vessel.mach <= SideslipFromMach)
+                return;
+
+            // at the centre of mass, so that turning is not taken for sideslip
+            Vector3d velocity = body.GetPointVelocity(vessel.CurrentCoM) + Krakensbane.GetFrameVelocity() -
+                                FARAtmosphere.GetWind(FlightGlobals.currentMainBody, part, body.position);
+            Vector3d torque = SideslipTorque(part.transform.InverseTransformDirection(velocity), vessel.mach,
+                                             part.atmDensity * velocity.sqrMagnitude * 0.0005, S);
+            if (torque.sqrMagnitude > 0)
+                part.AddTorque(part.transform.TransformDirection(torque));
+        }
 
         /// <summary> Set by the exporter only: the module then gives no force, leaving what FAR adds around it </summary>
         internal static bool Muted;

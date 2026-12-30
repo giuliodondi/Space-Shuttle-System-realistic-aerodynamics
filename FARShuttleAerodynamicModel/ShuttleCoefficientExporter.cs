@@ -20,6 +20,7 @@ namespace FARShuttleAerodynamicModel
     ///     nobody_*: whole craft, Orbiter module on, the Orbiter's body forces cancelled
     ///     nasa_cm : the data book's pitching moment, moved to the craft's centre of mass like all the others here
     ///     full_*  : whole craft as FAR flies it (the Orbiter's body forces only with an external tank on it)
+    ///     A second file has the change of side force, yawing and rolling moment per degree of sideslip, see SideslipRow.
     /// </summary>
     [KSPAddon(KSPAddon.Startup.EditorAny, false)]
     public class ShuttleCoefficientExporter : MonoBehaviour
@@ -83,6 +84,8 @@ namespace FARShuttleAerodynamicModel
                 "nobody_cl,nobody_cd,nobody_cm,full_cl,full_cd,full_cm,nasa_cm"
             };
 
+            var sideslip = new List<string> { "mach,aoa,full_cy,full_cn,full_cl,rest_cy,rest_cn,rest_cl" };
+
             // the yield is outside the try blocks: C# does not allow it inside one that has a catch
             for (int m = 0; m < machs.Length; m++)
             {
@@ -90,6 +93,10 @@ namespace FARShuttleAerodynamicModel
                 {
                     foreach (double aoa in angles)
                         lines.Add(Row(module, machs[m], aoa));
+                    // the table's own points only, to save time
+                    if (m % 2 == 0)
+                        foreach (double aoa in FARSpaceShuttleAerodynamicModel.AoAPoints)
+                            sideslip.Add(SideslipRow(module, machs[m], aoa));
                 }
                 catch (Exception ex)
                 {
@@ -112,7 +119,8 @@ namespace FARShuttleAerodynamicModel
             {
                 try
                 {
-                    problem = "written to " + Save(module, lines);
+                    problem = "written to " + Save(module, "shuttle_coefficients.csv", lines);
+                    Save(module, "shuttle_sideslip.csv", sideslip);
                 }
                 catch (Exception ex)
                 {
@@ -191,6 +199,45 @@ namespace FARShuttleAerodynamicModel
                         NasaMoment(mach, aoa, cl, cd));
         }
 
+        private const double Sideslip = 2;
+
+        /// <summary>
+        ///     Per degree of sideslip (positive: wind from the right), in the data book's body axes and about its moment
+        ///     reference: side force to the right, yaw nose right, roll right wing down, on its span and area.
+        /// </summary>
+        private string SideslipRow(FARSpaceShuttleAerodynamicModel module, double mach, double aoa)
+        {
+            Vector3d full = SideslipDerivatives(module, mach, aoa, false);
+            Vector3d rest = SideslipDerivatives(module, mach, aoa, true);
+            return Join(mach, aoa, full.x, full.y, full.z, rest.x, rest.y, rest.z);
+        }
+
+        /// <summary> x: side force, y: yaw, z: roll </summary>
+        private Vector3d SideslipDerivatives(FARSpaceShuttleAerodynamicModel module, double mach, double aoa, bool restOnly)
+        {
+            Result right = Solve(module, mach, aoa, restOnly, restOnly, Sideslip);
+            Result left = Solve(module, mach, aoa, restOnly, restOnly, -Sideslip);
+            double Slope(double r, double l) => (r - l) / (2 * Sideslip);
+            const double radian = Math.PI / 180;
+            double sin = Math.Sin(aoa * radian);
+            double cos = Math.Cos(aoa * radian);
+
+            // FAR gives them along and across the flow. With sideslip the flow has a part along the craft's right, which
+            // brings drag into the side force and pitching moment into the roll.
+            double side = Slope(right.Cy, left.Cy) - (right.Cd + left.Cd) / 2 * radian;
+            double yawAcross = Slope(right.Cn, left.Cn);
+            double rollAlong = Slope(right.Croll, left.Croll) -
+                               (right.Cm + left.Cm) / 2 * ReferenceChord / FARSpaceShuttleAerodynamicModel.ReferenceSpan * radian;
+            double yaw = yawAcross * cos + rollAlong * sin;
+            double roll = rollAlong * cos - yawAcross * sin;
+
+            // from the craft's centre of mass to the data book's reference
+            Vector3d arm = CentreOfMass() - FARSpaceShuttleAerodynamicModel.MomentReference;
+            yaw += arm.y * side / FARSpaceShuttleAerodynamicModel.ReferenceSpan;
+            roll -= arm.z * side / FARSpaceShuttleAerodynamicModel.ReferenceSpan;
+            return new Vector3d(side, yaw, roll);
+        }
+
         /// <summary> NASA's pitching moment about the craft's centre of mass </summary>
         private double NasaMoment(double mach, double aoa, double cl, double cd)
         {
@@ -219,7 +266,7 @@ namespace FARShuttleAerodynamicModel
             return orbiterPart.transform.InverseTransformPoint(sum / mass);
         }
 
-        private Result Solve(FARSpaceShuttleAerodynamicModel module, double mach, double aoa, bool mute, bool cancelBody)
+        private Result Solve(FARSpaceShuttleAerodynamicModel module, double mach, double aoa, bool mute, bool cancelBody, double beta = 0)
         {
             FARSpaceShuttleAerodynamicModel.Muted = mute;
             FARAPI.SetPartAeroForceModifier(orbiterPart, cancelBody ? (part, force) => Vector3.zero : previousModifier);
@@ -227,6 +274,7 @@ namespace FARShuttleAerodynamicModel
             object input = Activator.CreateInstance(inputType, true);
             Field(inputType, "alpha").SetValue(input, aoa);
             Field(inputType, "machNumber").SetValue(input, mach);
+            Field(inputType, "beta").SetValue(input, beta);
 
             // The first run clears the previous point's stall, the second has every wing see its neighbours settled
             object output = null;
@@ -237,18 +285,21 @@ namespace FARShuttleAerodynamicModel
                 output = arguments[1];
             }
 
-            // FAR divides by the area of all the wings together (and the moment by their mean chord): undo it
+            // FAR divides by the area of all the wings together (and the moments by their mean chord or span): undo it
             double area = 0;
             double chord = 0;
+            double span = 0;
             foreach (FARWingAerodynamicModel wing in wings)
             {
                 if (!(wing is FARControllableSurface) && wing.GetShielded())
                     continue;
                 area += wing.S;
                 chord += wing.GetMAC() * wing.S;
+                span += wing.Getb_2() * wing.S;
             }
 
             chord /= area;
+            span /= area;
             double scale = area / module.S;
             double Get(string name) => (double)Field(outputType, name).GetValue(output);
             return new Result
@@ -256,6 +307,9 @@ namespace FARShuttleAerodynamicModel
                 Cl = Get("Cl") * scale,
                 Cd = Get("Cd") * scale,
                 Cm = Get("Cm") * scale * chord / ReferenceChord,
+                Cy = Get("Cy") * scale,
+                Cn = Get("Cn") * scale * span / FARSpaceShuttleAerodynamicModel.ReferenceSpan,
+                Croll = Get("C_roll") * scale * span / FARSpaceShuttleAerodynamicModel.ReferenceSpan,
                 WingCl = Get("WingCl") * scale,
                 WingCd = Get("WingCd") * scale,
                 BodyCl = Get("BodyCl") * scale,
@@ -273,17 +327,18 @@ namespace FARShuttleAerodynamicModel
                 FARAPI.SetPartAeroForceModifier(orbiterPart, previousModifier);
         }
 
-        private string Save(FARSpaceShuttleAerodynamicModel module, List<string> lines)
+        private string Save(FARSpaceShuttleAerodynamicModel module, string name, List<string> lines)
         {
             string folder = Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "SPACE_SHUTTLE_SYSTEM", "FARShuttleAeroModel", "PluginData");
             Directory.CreateDirectory(folder);
-            string file = Path.GetFullPath(Path.Combine(folder, "shuttle_coefficients.csv"));
+            string file = Path.GetFullPath(Path.Combine(folder, name));
 
             var header = new List<string>
             {
                 "# FAR " + typeof(FARAPI).Assembly.GetName().Version + ", " + EditorDriver.editorFacility +
                 ", module area m2 " + module.S.ToString("F3", CultureInfo.InvariantCulture) +
-                ", moment chord m " + ReferenceChord.ToString(CultureInfo.InvariantCulture)
+                ", moment chord m " + ReferenceChord.ToString(CultureInfo.InvariantCulture) +
+                ", span m " + FARSpaceShuttleAerodynamicModel.ReferenceSpan.ToString(CultureInfo.InvariantCulture)
             };
             Vector3d centre = CentreOfMass();
             header.Add(string.Format(CultureInfo.InvariantCulture,
@@ -310,7 +365,7 @@ namespace FARShuttleAerodynamicModel
 
         private struct Result
         {
-            public double Cl, Cd, Cm, WingCl, WingCd, BodyCl, BodyCd;
+            public double Cl, Cd, Cm, Cy, Cn, Croll, WingCl, WingCd, BodyCl, BodyCd;
         }
     }
 }

@@ -1,12 +1,14 @@
 # Shuttle Orbiter aerodynamics: status and handover
 
-Status on 29 December 2026.
+Status on 30 December 2026.
 
 ## Where things stand
 
 - The mod no longer needs the custom Ferram (FAR) fork. Its own DLL overrides stock FAR 0.17.0.0 through Harmony.
 - In the KSP editor, the assembled orbiter matches NASA's lift, drag and pitching moment at all 475 table points, with neutral surfaces and the speed brake closed.
-- **One entry flown, on 29 December 2026,** down to 79 km and Mach 26. It showed three things the editor cannot show: a stock lifting module on the Orbiter part (removed the same day, not yet flown without it), more drag than the tables in thin air, and no real sideslip behaviour (see Known limits). Nothing below Mach 26 has been flown.
+- **One entry flown, on 29 December 2026,** down to 79 km and Mach 26. It showed three things the editor cannot show: a stock lifting module on the Orbiter part (removed the same day, not yet flown without it), more drag than the tables in thin air, and no real sideslip behaviour (see Known limits). Nothing below Mach 26 had been flown then.
+- **Second entry, 30 December 2026,** down to Mach 2.4, without the lifting module: lift and drag within about 3 % of the tables from 77 km to Mach 4, 6 % near Mach 3. More drag than the tables remains above 77 km.
+- **New, not yet run in KSP:** NASA's yaw and roll from sideslip above Mach 5, and NASA's rudder and speed brake forces (see How the model works). Tested on the compiled DLL outside the game. ShuttleDps flies them in its simulator first, then they are to be installed.
 - The model is commit `d455114` on branch `stock-far-nasa-aero`; this folder was added in the commit after it. `master` is untouched and there is no pull request.
 - **Development install, from 27 December 2026:** `D:\Steam\steamapps\common\Kerbal Space Program -1.12.5 principia`. Test there; the DPS mod is built against it too.
 - **Deploy every change to both installs**, that one and `D:\Steam\steamapps\common\Kerbal Space Program -1.12.5`. On 27 December 2026 the mod files in both were the committed ones.
@@ -24,7 +26,8 @@ Status on 29 December 2026.
 | Topic | Decision |
 |---|---|
 | FAR fork | Retired, not rebased |
-| Rudder | Stays a stock control surface: the split panels need two modules on one part, which FAR does not allow |
+| Rudder and speed brake | The two stock modules only turn the panels, with `deflectionLiftCoeff = 0`. The forces come from `FARShuttleRudderAerodynamicModel` on the same part |
+| Sideslip | NASA's yaw and roll above Mach 10, the game's own below Mach 5, linear between. Side force stays the game's |
 | Speed brake | Baseline is closed. NASA's basic tables are at 25°, and that made the glide too steep |
 | High-altitude L/D loss | Left out on purpose: the orbiter should over-perform rather than under-perform |
 | Body forces with the external tank on | FAR's normal ones are kept, and the pitching moment fix is off |
@@ -39,6 +42,9 @@ FAR adds its own forces for the tail, elevons, body flap, OMS pods and engines. 
 - **Neutral elevons and flap** are at 10% of the angle of attack, by `pitchaxisDueToAoA = 10`: +4° at 40°. The export had them there, so FAR's `ControlDeflection` minus that part is NASA's deflection. Keep the setting at 10, also in flight.
 - **Pitching moment** is set by choosing where the force acts, about a fixed point on the part. It therefore stays right as the centre of mass moves.
 - **FAR's body forces** on the Orbiter part are cancelled when no `ShuttleExtTank` or `ET` is on the vessel. This also removes the fuselage's side force, because FAR cannot separate it from lift.
+- **Sideslip:** in flight without the tank, the Orbiter part adds a yaw and roll torque, NASA's minus what the game gives by itself (`shuttle_sideslip.csv` of the exporter). Moments are held beyond 10° of sideslip. FAR's editor graphs do not show it. It has an On/Off button on the Orbiter part.
+- **Rudder and speed brake:** the module reads the true panel angles; their mean is the rudder, their difference the brake opening. NASA's angles are in the horizontal plane: 87.2° between the panels, the end of the tables, is 98.6° about the hinge. The forces are put on the Orbiter part, about the moment reference. Everything is the change from brake closed, rudder neutral.
+- **Generators:** `calibration/gen5.py` (sideslip, on a source without it) and `gen6.py` with `rudder.tmpl` (rudder and brake). NASA's values are in `calibration/nasa`.
 - **Exporter:** Ctrl+Alt+E in the editor writes `PluginData\shuttle_coefficients.csv` next to the DLL. `full_*` is the craft as flown, `nasa_*` is the target, and `rest_*` is what FAR adds around the Orbiter part.
 
 ### Reference values
@@ -84,8 +90,8 @@ Fly entry with nearly empty OMS tanks.
 
 ## Known limits
 
-- **Open speed brake, probably too weak.** NASA's full opening adds about 0.058 to CD at Mach 0.25. From KSP's drag curves the stock panels seem to give far less, partly because of `authorityLimiter = 38`. This is an estimate, not a measurement. A possible fix is for the module to read the panel angle and add NASA's increments, which are already extracted.
-- **Sideslip and yaw** are not NASA's, because the fuselage gives no side force. Measured at Mach 26: yaw from sideslip +0.0018 per degree (NASA -0.0015), roll from sideslip about 0 (NASA -0.0021). Tables for them are postponed, to be discussed with the user.
+- **Rudder and speed brake** have not been seen in KSP with their new forces. With them the full brake adds 0.056 to the axial force coefficient at Mach 0.25, as in the data book. ShuttleDps limits the rudder to 18°; the real one goes to 27.1°.
+- **Sideslip:** below Mach 5 it is the game's own, not NASA's: at Mach 4 yaw +0.0013 to +0.0015 and roll -0.0007 per degree. Side force is the game's everywhere, about half of NASA's at Mach 10 to 25 and 30 to 40° angle of attack. NASA's change of the yaw and roll values above 91 km is left out: the air pressure there is too low to matter.
 - **Drag in thin air** is too high, by about 0.3 in CD at 91 km. Part of it is known: in flight FAR raises friction with falling density and multiplies the other parts' body drag by KSP's `pseudoReDragMult`, 1.8 at 91 km; its editor solver does neither. Above about 88 km a part has no explanation yet.
 - **High angles at low Mach** have no NASA data: above 25° below Mach 2, 30° below Mach 3 and 45° below Mach 5. Those cells are estimates.
 - **Mach 25 and 30** repeat Mach 20, where the source stops.
@@ -100,7 +106,7 @@ Fuel load does not matter. For the export, keep the gear up, the payload bay clo
 
 1. Load `shuttle orbiter` in the SPH, wait for FAR's analysis, and press Ctrl+Alt+E.
 2. In `AeroData/calibration`, run `python generate.py <export.csv> <out.cs>` (needs numpy).
-3. Replace `FARSpaceShuttleAerodynamicModel.cs` with the result. **Code edits belong in `model2.tmpl`, `gen3.py` or `gen4.py`,** or the next run will lose them.
+3. Run `python gen5.py <out.cs> <shuttle_sideslip.csv> <out2.cs>` to add the sideslip part, and replace `FARSpaceShuttleAerodynamicModel.cs` with the result. **Code edits belong in `model2.tmpl`, `gen3.py`, `gen4.py` or `gen5.py`** (rudder and brake: `rudder.tmpl` and `gen6.py`), or the next run will lose them.
 4. Build the project with `msbuild /p:Configuration=Release /p:KSPRoot="<KSP folder>"`, and copy the DLL in with KSP closed.
 5. Export again and run `python check_export.py <new.csv> <previous.csv>`. Errors at table points should be about 0.00001.
 
@@ -116,7 +122,7 @@ Paths are from the root of the repo.
 | `AeroData/orbiter_coefs.ods` | Original lift, drag and L/D spreadsheet, unmodified |
 | `AeroData/orbiter_coefs_clean.ods` | Cleaned version, checked against the scans. This is the lift and drag source |
 | `AeroData/orbiter_moment_speedbrake.ods` | Pitching moment, speed brake at all settings, viscous and altitude tables |
-| `AeroData/calibration/` | Table generator, NASA inputs, the four exports and offline test scripts |
+| `AeroData/calibration/` | Table generator, NASA inputs, the five exports and offline test scripts |
 
 Not in the repo: `E:\Documents\space_shuttle_system\backup_ksp_install\Fuselage.cfg`, the KSP install's file from before this work.
 
