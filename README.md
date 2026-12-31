@@ -31,7 +31,8 @@ My personal fork of SpaceODY's Space-Shuttle-System-Expanded with my own modific
 - Textures Unlimited
 - TAC Life Support or Kerbalism, both are supported (Kerbalism is WIP)
 - Waterfall
-- [My personal fork of Ferram Aerospace Research for the custom aerodynamic model](https://github.com/giuliodondi/Ferram-Aerospace-Research-modded)
+- [Ferram Aerospace Research 0.17.0.0](https://github.com/KSPModStewards/Ferram-Aerospace-Research), the normal version: my own fork of it is no longer needed
+- Harmony 2, for the custom aerodynamic model
 
 ## RECOMMENDED
 - Firefly, I contributed with a custom enveope made specially for this Shuttle
@@ -80,11 +81,11 @@ The module config is exactly the same as the Ferram wing aerodynamic module, as 
 
 %MODULE[FARSpaceShuttleAerodynamicModel]  
 	{  
-		%MAC = 15.43  
+		%MAC = 10.505  
 		%MidChordSweep = 45  
 		%b_2 = 23.79  
 		%TaperRatio = 0.185  
-		%rootMidChordOffsetFromOrig = 9.175, 3.0, 0  
+		%rootMidChordOffsetFromOrig = 9.175, 1.9, 0  
 		%massOverride = 0  
 	}
 
