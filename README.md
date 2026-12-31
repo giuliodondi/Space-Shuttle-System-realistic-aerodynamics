@@ -4,7 +4,7 @@ My personal fork of SpaceODY's Space-Shuttle-System-Expanded with my own modific
 
 ## All new releases should be considered craft- and save-breaking!
 
-## Updated October 2025
+## Updated December 2026
 
 |<img src="https://github.com/giuliodondi/Space-Shuttle-System-realistic-aerodynamics/blob/master/GameData/SPACE_SHUTTLE_SYSTEM/Screenshots/shuttle-system-plume.gif" width="400" /><br>Reworked Waterfall effects|<img src="https://github.com/giuliodondi/Space-Shuttle-System-realistic-aerodynamics/blob/master/GameData/SPACE_SHUTTLE_SYSTEM/Screenshots/shuttle-system-screen2.png" width="500" /><br>Texture overhaul and new liveries|
 |:-:|:-:|
@@ -43,7 +43,7 @@ My personal fork of SpaceODY's Space-Shuttle-System-Expanded with my own modific
 - **Delete any exsting Space Shuttle RO config in the folder GameData/RealismOverhaul/RO_SuggestedMods/SpaceShuttleSystem**
 - **Check if you already have a GameData/SPACE_SHUTTLE_SYSTEM folder, if so delete it**
 - Copy the contents of **GameData** in your KSP GameData, overwriting if asked
-- You can ignore the **FARShuttleAerodynamicModel** folder, it's the source code for the custom aerodynamic module
+- You can ignore the **FARShuttleAerodynamicModel** and **AeroData** folders, they hold the source code and data of the custom aerodynamic module
 - Every time in the future that you update RO, the Shuttle configs will be overwritten. You must restore them manually of the mod will be broken
 
 ## Assembling the Shuttle stack
@@ -61,66 +61,65 @@ This is because some part modules like control surfaces get stored as part of th
 - Take care to place the left/right SRB aft separation motors on the correct side
 - The SRB forward cones should be facing the Orbiter side and be rotated just a little bit towards the Orbiter for correct separation
 - Do not place launch clamps on the side oppsite the Orbiter, the stack will translate in that direction at liftoff and you may have a collision
-- Set the fuel flow priority higher on the External Tank and lower on the Orbiter or you may lose the propellants for the fuel cells
+- The External Tank now has the higher fuel flow priority by default. In a craft saved before December 2026, replace the tank or set its priority yourself, or you may lose the propellants for the fuel cells
 
 ## Known Issues
-- The split rudder, when fully open, can induce yaw instability. Up to about 3/4 it's fine
 - Cockpit internal pending rework
 - Wings no longer have colliders - required by the aero model to work correctly
 
 # History of changes
 
-## Realistic Aerodynamics (experimental)
+## Realistic aerodynamics
 
-### I seem to have found a way to give the Space Shuttle realistic aerodynamics, at long last.
+The Orbiter flies on the lift, drag and pitching moment of NASA's [Aerodynamic Design Data Book](https://archive.org/details/nasa_techdoc_19810067693) (1980), from Mach 0.25 to 30. The mod corrects for what FAR adds for the tail, elevons, flap and pods, so the **whole assembled orbiter** matches the book, not just one part.
 
-The mod now comes with a single 'Orbiter' part, which is the assembly of the cabin, fuselage, engine mount and both wings.  
-Having a single part that comprises most of the orbiter allows me to slap a custom module that implements the realistic Shuttle lift and drag coefficients [taken from the NASA technical documents](https://archive.org/details/nasa_techdoc_19810067693).
+<img src="AeroData/plots/max_lift_to_drag.png" width="600" />
 
-The module config is exactly the same as the Ferram wing aerodynamic module, as it must inherid directly from that module class to work in Ferram. For example:
+*Scan of figure 4.1.2.3-1 of the data book, with the mod's values on top. The model is linear between NASA's table points, which is why Mach 0.7 falls a little below the curve.*
 
-%MODULE[FARSpaceShuttleAerodynamicModel]  
-	{  
-		%MAC = 10.505  
-		%MidChordSweep = 45  
-		%b_2 = 23.79  
-		%TaperRatio = 0.185  
-		%rootMidChordOffsetFromOrig = 9.175, 1.9, 0  
-		%massOverride = 0  
-	}
+<img src="AeroData/plots/entry_flight.png" width="800" />
 
-The configs are tailored and balanced to the Shuttle's dimensions.
+*Lift and drag measured in KSP on entries flown in December 2026, against NASA's tables: mostly within 5 %. Three flights joined, 77 km down to Mach 1. Below Mach 1 the elevons and flap that trim the orbiter add lift that these tables do not include.*
 
-**Caveats / Issues**
+| Also from the data book | |
+|---|---|
+| Split rudder and speed brake | Forces follow the real angles of the panels |
+| Yaw and roll from sideslip | Above Mach 10, fading to FAR's own at Mach 5 |
+| Landing gear | Drag, lift and pitching moment as the legs extend |
+| Elevons and body flap | FAR's forces, without its stall, which NASA's data do not show and which caused losses of control near Mach 0.8 |
 
-- The aerodynamic model is only realistic on the range of angles of attack where I could find data. Outside of it (e.g. if you lose control and spin around) it will behave wildly
-- To be able to maintain reasonable stability on landing and high-AoA on reentry, the Cl movement calculations as a function of Mach were brutally disabled. The model is now adjusted to require little flap trim on Entry in normal conditions and be within flap trim limits when very tail-heavy (like a TAL abort)
-- **The Shuttle is meant to be slightly pitch-unstable when subsonic, please take a look at the Aerodynamic data book, section 4.1.1.3. Pitch trim and responsive, continuous control inputs are needed for a stable landing**
-- I had to split the main landing gear bogey into two separate parts while keeping the nose gear as part of the Orbiter part, to get the deploy animations right  
-- <s>The cabin hatch is no longer functional. Some animation names clash in the assembled parts, and something had to give</s>
-- There appears to be a long-standing bug in KSP where if the root part of your ship is a cargo bay, anything inside of it will have drag calculated even if it should be occluded.
+**Good to know**
 
-## Functioning split rudder airbrake (Experimental)
+- The Shuttle is slightly pitch-unstable when subsonic, as in section 4.1.1.3 of the book. Landing takes pitch trim and continuous, careful inputs.
+- Opening the speed brake pitches the nose up, as on the real Shuttle. Trim it with elevons and body flap.
+- Fly entry with nearly empty OMS tanks, or the centre of mass is too far aft.
+- Rudder yaw below Mach 2.4 is only about half of NASA's, and the body flap is about a quarter too weak.
+- Outside NASA's angles of attack (-10 to 25° at low speed, up to 50° at high speed) the forces are estimates.
+- The main gear bogeys are two separate parts, to get the deploy animations right. The nose gear belongs to the Orbiter part.
+- If the root part is a cargo bay, KSP may calculate drag for what is inside it.
 
-I expperimented two different ways to get a functioning rudder airbrake, as the old DECQ part is just a useless animation
+Tables, scripts and technical notes are in [AeroData](AeroData/HANDOVER.md).
 
-**Tail control surface**
-I re-baked the model transforms in the Tail control surface part so that they are independently controllable. The part is now configured using stock KSP control surface modules even in RO, because FAR will not accept more than one control surface module on any part.  
+## Other changes, December 2026
 
-The rudder is functional as a speedbrake with some caveats:
+**Cockpit**
+- Seats are now separate props, so they can be moved without editing the model
+- Seat 4 moved under the port overhead window; from the old place it only saw the ceiling
+- Female kerbals see out of the windows from the same height as male ones, and the front seats sit slightly lower, closer to the HUD
+- The three window views that did nothing on a double click now work
 
-- The airbrake sits high up from the centre of mass, as such there is a large pitch up moment when it opens. To trim this out, you need to also activate the body flap as a spoiler part with some negative deflection.
-  This is a totally realistic effect, the real Shuttle digital FCS also used the body flap as a trim device during late reentry
-- When the airbrake is fully deployed there seems to be some control reversal effect, meaning that if you command yaw right, the Orbiter will yaw to the left, of course this disappears when the airbrake is closed. I'm not really sure if this is a realistic effect after all.
+**Orbiter**
+- Correct masses: the empty orbiter was about 10 t too light. Centre of mass moved to station X1090
+- Real cabin volume for Kerbalism, 71.5 m³ instead of 1490
+- Docking system fixed: docks with RO's APAS-89/95 ports, also with the ring extended
+- OMS gimbal range doubled to 12°, so that a burn on one engine can point through the centre of mass
+- Vernier RCS plumes are visible, and the nose verniers of the orbiter without gauges work
 
+**Stack**
+- TweakScale is kept off all parts: it shrank the SRB decouplers when they were attached to the External Tank
+- The External Tank drains before the orbiter's own tanks, so the fuel cells keep their propellants
 
-**Split rudder panel**
-This is a new part, which is just one of the panels that make up the Shuttle rudder control surface. You can place manually two of these on the standard tail fin and control the mindependently as Ferram control surfaces.  
-I do not recommend using this part, as it doesn't generate nearly as much drag as I'd like.
-
-
-
-## Other changes:
+## Earlier changes
 
 **Textures and part modifications:**
 - complete part rework with model fixed all around
