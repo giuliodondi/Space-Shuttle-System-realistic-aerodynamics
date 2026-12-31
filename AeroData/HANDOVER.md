@@ -10,17 +10,21 @@ Status on 31 December 2026.
 - **Second entry, 30 December 2026,** down to Mach 2.4, without the lifting module: lift and drag within about 3 % of the tables from 77 km to Mach 4, 6 % near Mach 3. More drag than the tables remains above 77 km.
 - **Third entry, 30 December 2026,** down to Mach 2.5, with NASA's sideslip moments and rudder and brake forces: yaw from sideslip above Mach 10 -0.0014 to -0.0018 per degree (table -0.0015), roll up to about 25 % weaker than the table. Rudder yaw close to the table at Mach 3 to 3.6, about a third weaker at Mach 2.6, brake closed (less certain). Brake drag 1.04 times NASA's between Mach 2.5 and 5, once the drag of the elevons and flap trimming it is taken out; trimmed, opening the brake adds about twice its own drag. Drag above 80 km is still too high.
 - **Ten flights below Mach 2.5, 30 and 31 December 2026,** by ShuttleDps (`docs/aero-findings.md` there): five losses of control, all from FAR's stall of the elevons. Speed brake pitching moment as in the data book, body flap about a quarter weaker, rudder yaw about half of the table.
-- **31 December 2026, not flown yet:** elevons and body flap no longer stall, and the landing gear has NASA's drag, lift and pitching moment. Tables regenerated from `export6.csv`; `export7.csv` matches NASA to 0.00001 at all 475 points. In both installs.
-- The model is commit `d455114` on branch `stock-far-nasa-aero`; this folder was added in the commit after it. `master` is untouched and there is no pull request.
+- **31 December 2026:** elevons and body flap no longer stall, and the landing gear has NASA's drag, lift and pitching moment. Tables regenerated from `export6.csv`; `export7.csv` matches NASA to 0.00001 at all 475 points. In both installs.
+- **Flown three times the same day,** Mach 3 to the ground (ShuttleDps records `entry-20261231-140935`, `-142048`, `-144244`), no loss of control. In the last one alpha plus elevon was above FAR's old stall for 5.6 s near Mach 0.78, up to 17.4°, with the full lift; before the change control was lost there at 15.7°. Gear drag 0.019 in two landings (NASA 0.020), against four landings before the change and one with the gear up. Not tried: sums above 17.4°, or above the old limit near Mach 0.94.
+- Merged to `master` on 31 December 2026 as four commits; the branch `stock-far-nasa-aero` keeps the single steps.
 - **Development install, from 27 December 2026:** `D:\Steam\steamapps\common\Kerbal Space Program - 1.12.5 - principia`. Test there; the DPS mod is built against it too.
 - **Deploy every change to both installs**, that one and `D:\Steam\steamapps\common\Kerbal Space Program - 1.12.5`. On 27 December 2026 the mod files in both were the committed ones.
 
 ## Next steps
 
-1. **Test entry.** Watch pitch trim at 40° from Mach 25 to 10, the roll reversals, trim from Mach 3 to 1, and ranging.
-2. **Glide test** at a steady 250–300 kt, speed brake closed and then fully open. Record speed, sink rate and angle of attack.
-3. **Decide on the open speed brake** (see Known limits).
-4. **Before merging to `master`:** point the README to stock FAR 0.17 and Harmony, then archive the fork. The commit message says the closed brake was only checked offline; it has since been checked in the editor.
+1. **Rudder, left for later:** its yaw in flight is about half of NASA's table, 0.44 to 0.54 in eight Mach bands from 0.3 to 2.4, so probably one fixed cause.
+   - Known: KSP's `ModuleControlSurface` multiplies the yaw input by the cosine of the hinge's lean (34.83°), so the panels turn 0.82 of what ShuttleDps asks for. Another 0.6 is not explained.
+   - First test: hold a rudder step in flight and compare ShuttleDps's `rudder` with "Rudder, trailing edge left" in the part menu of the tail. That one is in the horizontal plane, a further 0.82 with the brake closed and about 0.9 at 65 %. About half: the panels turn too little. 0.7 to 0.8: look at the forces, or at the fit.
+   - ShuttleDps is tuned to the present rudder: a correction raises its yaw gain.
+2. **Elevons beyond what was flown:** alpha plus elevon above 17.4°, and above FAR's old limit (about 23°) near Mach 0.94.
+3. **Body flap**, about a quarter weaker than NASA's, and **ground effect**: see Known limits.
+4. **Archive the FAR fork.** The README names stock FAR 0.17 and Harmony now.
 5. **Add a licence** to the repo. FAR's maintainers said the lack of one stops them using the parts in their tests.
 
 ## Decisions made
@@ -94,7 +98,7 @@ Fly entry with nearly empty OMS tanks.
 
 ## Known limits
 
-- **Rudder** yaw in flight is roughly 0.4 to 0.55 of the table below Mach 2.4. KSP turns the panels by only 0.82 of the angle ShuttleDps asks for, because the hinge leans; the rest is not explained. Test: a held rudder step against the angle in the part menu of the tail. The full brake adds 0.056 to the axial force coefficient at Mach 0.25, as in the data book. ShuttleDps limits the rudder to 18°; the real one goes to 27.1°.
+- **Rudder** yaw in flight is about half of the table below Mach 2.4 (0.44 to 0.54 in eight Mach bands of the three flights of 31 December after 14:00). KSP turns the panels by only 0.82 of the angle ShuttleDps asks for, because the hinge leans; the rest is not explained. Test: a held rudder step against the angle in the part menu of the tail. The full brake adds 0.056 to the axial force coefficient at Mach 0.25, as in the data book. ShuttleDps limits the rudder to 18°; the real one goes to 27.1°.
 - **Elevons and body flap** have FAR's own forces, not NASA's. The flap gives about 0.18° of elevator per degree below Mach 0.95, NASA 0.23 to 0.25.
 - **Ground effect** is not in our model; the data book has tables (figures 4.1.1.2-94 on, 4.1.1.3-110 on).
 - **Sideslip:** below Mach 5 it is the game's own, not NASA's: at Mach 4 yaw +0.0013 to +0.0015 and roll -0.0007 per degree. Side force is the game's everywhere, about half of NASA's at Mach 10 to 25 and 30 to 40° angle of attack. NASA's change of the yaw and roll values above 91 km is left out: the air pressure there is too low to matter.
