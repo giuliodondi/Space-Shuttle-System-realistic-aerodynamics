@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using ferram4;
+using FerramAerospaceResearch;
+using HarmonyLib;
+using UnityEngine;
+
+namespace FARShuttleAerodynamicModel
+{
+    /// <summary>
+    ///     Rudder and speed brake of the orbiter with the forces of NASA's wind tunnel tables, on the tail part with the two
+    ///     panels. The stock ModuleControlSurface modules still turn the panels but give no force (deflectionLiftCoeff = 0).
+    ///     The mean of the two panel angles is the rudder, the angle between them the speed brake.
+    ///     Forces go to the Orbiter part, about the data book's moment reference: none without an Orbiter on the vessel.
+    /// </summary>
+    public class FARShuttleRudderAerodynamicModel : PartModule, ITorqueProvider
+    {
+        /*
+        "Aerodynamic design data book, Volume 1M: Orbiter vehicle STS-1", November 1980, NASA 19810067693, times 1e5.
+        Rudder, per degree, trailing edge left positive: side force figures 4.2.1.1-74 to -96, yaw 4.2.1.2-85 to -111, roll
+        4.2.1.3-95 to -117. Read from an angle of attack of 0 up, held below.
+        Speed brake, change from closed, which is what the Orbiter part's own tables have: normal force 4.1.1.1-67 to -89,
+        axial force 4.1.1.2-66 to -90, pitching moment 4.1.1.3-73 to -96.
+        By Mach, angle between the panels and angle of attack. The first and last value are held past the ends.
+        */
+        private static readonly double[] machArr = { @MACH@ };
+        private static readonly double[] aoaArr = { @AOA@ };
+        private static readonly double[] rudderOpeningArr = { @RSB@ };
+        private static readonly double[] brakeOpeningArr = { @BSB@ };
+
+@TABLES@
+        // The book's angles are in the horizontal plane, the panels turn about a hinge that leans aft by 34.83 deg: fully
+        // open, 98.6 deg about the hinge, is the tables' last value, and 27.1 deg of rudder are 22.8.
+        private const double HingeLean = 0.8208;
+        private const double MaxRudder = 22.8;
+        private const double Degree = 180 / Math.PI;
+
+        [KSPField(guiActive = true, guiName = "Rudder, trailing edge left", guiFormat = "F1", guiUnits = " deg")]
+        public float rudderAngle;
+
+        [KSPField(guiActive = true, guiName = "Speed brake opening", guiFormat = "F1", guiUnits = " deg")]
+        public float brakeAngle;
+
+        // protected in KSP
+        private static readonly AccessTools.FieldRef<ModuleControlSurface, float> Deflection =
+            AccessTools.FieldRefAccess<ModuleControlSurface, float>("deflection");
+        private static readonly AccessTools.FieldRef<ModuleControlSurface, Transform> Surface =
+            AccessTools.FieldRefAccess<ModuleControlSurface, Transform>("ctrlSurface");
+
+        private readonly List<ModuleControlSurface> panels = new List<ModuleControlSurface>();
+        private FARSpaceShuttleAerodynamicModel orbiter;
+        private Vessel checkedVessel;
+        private int checkedPartCount = -1;
+        private double potentialYaw;
+
+        public override void OnStart(StartState state)
+        {
+            panels.Clear();
+            panels.AddRange(part.FindModulesImplementing<ModuleControlSurface>());
+            if (panels.Count != 2)
+                Debug.LogError("[FARShuttleAerodynamicModel] " + panels.Count + " rudder panels on " + part.partInfo.name + ", 2 expected: no rudder and speed brake forces");
+        }
+
+        private void FixedUpdate()
+        {
+            potentialYaw = 0;
+            if (!HighLogic.LoadedSceneIsFlight || !FlightGlobals.ready || panels.Count != 2 || !vessel || vessel.packed)
+                return;
+
+            if (vessel != checkedVessel || vessel.parts.Count != checkedPartCount)
+            {
+                checkedVessel = vessel;
+                checkedPartCount = vessel.parts.Count;
+                orbiter = vessel.FindPartModuleImplementing<FARSpaceShuttleAerodynamicModel>();
+            }
+
+            if (!orbiter || !orbiter.part || !orbiter.part.Rigidbody)
+                return;
+
+            double first = PanelAngle(panels[0]);
+            double second = PanelAngle(panels[1]);
+            double rudder = (first + second) / 2;
+            double opening = Math.Abs(first - second);
+            rudderAngle = (float)rudder;
+            brakeAngle = (float)opening;
+
+            Part body = orbiter.part;
+            if (part.ShieldedFromAirstream || !(body.atmDensity > 0))
+                return;
+
+            Vector3d velocity = body.Rigidbody.GetPointVelocity(vessel.CurrentCoM) + Krakensbane.GetFrameVelocity() -
+                                FARAtmosphere.GetWind(FlightGlobals.currentMainBody, body, body.Rigidbody.position);
+            double pressure = body.atmDensity * velocity.sqrMagnitude * 0.0005;
+            Transform frame = body.transform;
+            if (!TryGetForces(frame.InverseTransformDirection(velocity), vessel.mach, rudder, opening, out Vector3d force, out Vector3d torque, out double yawPerDegree))
+                return;
+
+            double scale = pressure * orbiter.S;
+            force *= scale;
+            torque *= scale;
+            if (double.IsNaN(force.sqrMagnitude) || double.IsNaN(torque.sqrMagnitude))
+                return;
+
+            body.AddForceAtPosition(frame.TransformDirection(force), frame.TransformPoint(FARSpaceShuttleAerodynamicModel.MomentReference));
+            body.AddTorque(frame.TransformDirection(torque));
+            double travel = panels[0].ignoreYaw ? 0 : panels[0].ctrlSurfaceRange * panels[0].authorityLimiter * 0.01;
+            potentialYaw = Math.Abs(yawPerDegree) * scale * Math.Min(ToHorizontal(travel), MaxRudder);
+        }
+
+        /// <summary> For KSP's SAS, which would take the rudder for dead otherwise: pitch, roll and yaw in kN m </summary>
+        public void GetPotentialTorque(out Vector3 pos, out Vector3 neg)
+        {
+            pos = neg = new Vector3(0, 0, (float)potentialYaw);
+        }
+
+        /// <summary> Of a panel as it stands now, trailing edge left positive, in the horizontal plane, in degrees </summary>
+        private double PanelAngle(ModuleControlSurface panel)
+        {
+            Transform surface = Surface(panel);
+            if (!surface)
+                return 0;
+            // KSP turns the panel about its parent's right axis; seen in the Orbiter's frame that axis points up or down
+            Transform parent = surface.parent ? surface.parent : surface;
+            float toBelly = Vector3.Dot(parent.right, orbiter.part.transform.forward);
+            return ToHorizontal(toBelly < 0 ? Deflection(panel) : -Deflection(panel));
+        }
+
+        internal static double ToHorizontal(double angle)
+        {
+            angle = Math.Min(Math.Max(angle, -80), 80);
+            return Math.Atan(Math.Tan(angle / Degree) * HingeLean) * Degree;
+        }
+
+        /// <summary>
+        ///     Per unit of dynamic pressure and area, in the Orbiter part's own frame, about its MomentReference, for a velocity
+        ///     through the air in the same frame. False where there is nothing to add.
+        /// </summary>
+        internal static bool TryGetForces(Vector3d velocity, double mach, double rudder, double opening,
+                                          out Vector3d force, out Vector3d torque, out double yawPerDegree)
+        {
+            force = torque = Vector3d.zero;
+            yawPerDegree = 0;
+            // written so that NaN is outside too
+            if (!(velocity.sqrMagnitude > 0.01) || !(mach >= 0))
+                return false;
+
+            double aoa = Math.Atan2(velocity.z, velocity.y) * Degree;
+            double held = Clamp(aoa, aoaArr);
+            // nothing 10 deg past the tables, as when flying backwards
+            double weight = 1 - Math.Abs(aoa - held) / 10;
+            if (!(weight > 0))
+                return false;
+
+            Locate(machArr, mach, out int m, out double fm);
+            Locate(aoaArr, held, out int a, out double fa);
+            Locate(brakeOpeningArr, opening, out int b, out double fb);
+            Locate(rudderOpeningArr, opening, out int r, out double fr);
+
+            const double units = 1e-5;
+            weight *= units;
+            double turn = Math.Min(Math.Max(rudder, -MaxRudder), MaxRudder) * weight;
+            double side = Interpolate(rudderSide, m, fm, r, fr, a, fa) * turn;
+            yawPerDegree = Interpolate(rudderYaw, m, fm, r, fr, a, fa) * weight * FARSpaceShuttleAerodynamicModel.ReferenceSpan;
+            double yaw = Interpolate(rudderYaw, m, fm, r, fr, a, fa) * turn;
+            double roll = Interpolate(rudderRoll, m, fm, r, fr, a, fa) * turn;
+            double normal = Interpolate(brakeNormal, m, fm, b, fb, a, fa) * weight;
+            double axial = Interpolate(brakeAxial, m, fm, b, fb, a, fa) * weight;
+            double pitch = Interpolate(brakePitch, m, fm, b, fb, a, fa) * weight;
+
+            // x right, y to the nose, z to the belly. Unity's axes are left-handed: a positive torque about the right lowers
+            // the nose, about the nose lowers the left wing, about the belly turns the nose left.
+            force = new Vector3d(side, -axial, -normal);
+            torque = new Vector3d(-pitch * FARSpaceShuttleAerodynamicModel.ReferenceChord,
+                                  -roll * FARSpaceShuttleAerodynamicModel.ReferenceSpan,
+                                  -yaw * FARSpaceShuttleAerodynamicModel.ReferenceSpan);
+            return true;
+        }
+
+        private static double Clamp(double value, double[] points)
+        {
+            return Math.Min(Math.Max(value, points[0]), points[points.Length - 1]);
+        }
+
+        private static void Locate(double[] points, double value, out int index, out double fraction)
+        {
+            value = Clamp(value, points);
+            index = 0;
+            while (index < points.Length - 2 && points[index + 1] < value)
+                index++;
+            fraction = (value - points[index]) / (points[index + 1] - points[index]);
+        }
+
+        private static double Interpolate(double[,,] table, int i, double fi, int j, double fj, int k, double fk)
+        {
+            double Along(int m, int n) => table[m, n, k] + (table[m, n, k + 1] - table[m, n, k]) * fk;
+            double low = Along(i, j) + (Along(i, j + 1) - Along(i, j)) * fj;
+            double high = Along(i + 1, j) + (Along(i + 1, j + 1) - Along(i + 1, j)) * fj;
+            return low + (high - low) * fi;
+        }
+    }
+}
