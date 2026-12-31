@@ -1,6 +1,8 @@
 # Space Shuttle System with realistic aerodynamics
 
-My personal fork of SpaceODY's Space-Shuttle-System-Expanded with my own modifications. Intended for Realism Overhaul. Tested in 1.12.3
+My personal fork of SpaceODY's Space-Shuttle-System-Expanded with my own modifications. Intended for Realism Overhaul. Tested in 1.12.5
+
+## No longer requires the custom fork of Ferram
 
 ## All new releases should be considered craft- and save-breaking!
 
