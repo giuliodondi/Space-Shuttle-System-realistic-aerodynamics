@@ -88,15 +88,36 @@ The Orbiter flies on the lift, drag and pitching moment of NASA's [Aerodynamic D
 | Split rudder and speed brake | Forces follow the real angles of the panels |
 | Yaw and roll from sideslip | Above Mach 10, fading to FAR's own at Mach 5 |
 | Landing gear | Drag, lift and pitching moment as the legs extend |
-| Elevons and body flap | FAR's forces, without its stall, which NASA's data do not show and which caused losses of control near Mach 0.8 |
+| Elevons, ailerons and body flap | Lift, drag, pitch, side force, yaw and roll by Mach, angle of attack and deflection. With the External Tank attached they keep FAR's own forces |
+
+### Elevons, ailerons and body flap
+
+<img src="AeroData/plots/control_surfaces.png" width="900" />
+
+*What the mod uses, each dot a value of the data book. Moments are about station X1076.7.*
+
+- At 45° angle of attack, elevons fully down pitch the nose down three to four times harder than FAR's own forces did, which were too weak for steep aborts.
+- At landing speed, elevons beyond about 20° up give no more pitch, and little roll.
+
+### Angles of attack above 50°
+
+<img src="AeroData/plots/high_angle.png" width="900" />
+
+*Whole orbiter with neutral controls and the speed brake closed. Pitching moment about station X1076.7.*
+
+The tables now reach 90°, for steep abort entries. They used to stop at 50°, where the forces jumped to FAR's own wing model. The data book has nothing above 50°, so **this part is an estimate**:
+
+- From Mach 5 up, normal force and centre of pressure follow NASA/CR-2001-211267, which has values up to 60° at Mach 10.
+- Below Mach 5, normal force grows towards the typical drag of a flat plate at 90°.
+- Elevon and flap forces keep their value at the last angle the book has.
 
 **Good to know**
 
 - The Shuttle is slightly pitch-unstable when subsonic, as in section 4.1.1.3 of the book. Landing takes pitch trim and continuous, careful inputs.
 - Opening the speed brake pitches the nose up, as on the real Shuttle. Trim it with elevons and body flap.
 - Fly entry with nearly empty OMS tanks, or the centre of mass is too far aft.
-- Rudder yaw below Mach 2.4 is only about half of NASA's, and the body flap is about a quarter too weak.
-- Outside NASA's angles of attack (-10 to 25° at low speed, up to 50° at high speed) the forces are estimates.
+- Rudder yaw below Mach 2.4 was only about half of NASA's in flight tests.
+- Outside NASA's angles of attack (-10 to 25° at low speed, up to 50° at high speed) the forces are estimates, up to 90°.
 - The main gear bogeys are two separate parts, to get the deploy animations right. The nose gear belongs to the Orbiter part.
 - If the root part is a cargo bay, KSP may calculate drag for what is inside it.
 

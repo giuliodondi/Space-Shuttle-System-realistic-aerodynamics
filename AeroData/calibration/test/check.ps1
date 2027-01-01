@@ -23,7 +23,7 @@ $inv=[Globalization.CultureInfo]::InvariantCulture
 $tg=$t.GetMethod('TryGetCoefficients')
 $rows=foreach($mach in $t.GetProperty('MachPoints').GetValue($null)){foreach($aoa in $t.GetProperty('AoAPoints').GetValue($null)){$a=[object[]]([double]$mach,[double]$aoa,0.0,0.0,$false);$ok=$tg.Invoke($null,$a);[string]::Format($inv,'{0},{1},{2},{3},{4}',$mach,$aoa,$ok,$a[2],$a[3])}}
 $rows|Set-Content "$S\table_dump.csv" -Encoding ascii
-foreach($q in (24,40),(8.5,34),(0.2,5),(0.25,5),(31,5),(5,51),([double]::NaN,5)){$a=[object[]]([double]$q[0],[double]$q[1],0.0,0.0,$false);"query $($q -join '/') -> $($tg.Invoke($null,$a)) $($a[2].ToString('F4',$inv)) $($a[3].ToString('F4',$inv))"}
+foreach($q in (24,40),(8.5,34),(0.2,5),(0.25,5),(31,5),(5,51),(5,49.999),(5,50.001),(10,60),(3,89.9),(5,91),([double]::NaN,5)){$a=[object[]]([double]$q[0],[double]$q[1],0.0,0.0,$false);"query $($q -join '/') -> $($tg.Invoke($null,$a)) $($a[2].ToString('F4',$inv)) $($a[3].ToString('F4',$inv))"}
 try{
  $hi=[Activator]::CreateInstance($h.GetType('HarmonyLib.Harmony'),'test')
  $hi.PatchAll($m)

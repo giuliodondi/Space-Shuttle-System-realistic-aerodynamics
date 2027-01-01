@@ -7,7 +7,9 @@ def rep(p,q):
     global s
     assert s.count(p)==1,(s.count(p),p);s=s.replace(p,q)
 R={(float(q['mach']),float(q['aoa'])):q for q in csv.DictReader(l for l in open(sys.argv[2]) if l[0]!='#')}
-AA=sorted({a for _,a in R});MM=[m for m in sorted({m for m,_ in R}) if m>=5]
+import high;AA=json.load(open('final.json'))['A'];R=high.held(R,sorted({m for m,_ in R}),AA);
+R={(m,a):R[m,min(a,80)] for m,a in R}   # nearly straight into the belly the game's sideslip values mean nothing: hold 80 deg
+MM=[m for m in sorted({m for m,_ in R}) if m>=5]
 def nasa(T,m,a):
     v={k:np.interp(a,N.A,T[k][0])/2 for k in T};return np.interp(m,[5,8,10],[v[5],v[8],v[10]])
 def diff(T,k):return [[nasa(T,m,a)-float(R[m,a]['full_'+k])*1e5 for a in AA] for m in MM]

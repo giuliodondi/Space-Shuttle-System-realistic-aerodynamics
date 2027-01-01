@@ -16,7 +16,10 @@ for i in sorted({i for i,_ in miss},reverse=True):
     for j in range(last+1,na):
         N[i][j]=N[i][last]+w(M[i])*(N[r][j]-N[r][last]);X[i][j]=X[i][last]
         cl[i][j]=N[i][j]*math.cos(T[j])-X[i][j]*math.sin(T[j]);cd[i][j]=N[i][j]*math.sin(T[j])+X[i][j]*math.cos(T[j])
+import high
+A,cl,cd=high.forces(M,A,cl,cd);na=len(A)
 R={(float(r['mach']),float(r['aoa'])):r for r in csv.DictReader(l for l in open(ex,encoding='utf-8-sig') if l[0]!='#')}
+R=high.held(R,M,A)
 dl=[[-float(R[m,a]['rest_cl']) for a in A] for m in M];dd=[[-float(R[m,a]['rest_cd']) for a in A] for m in M]
 tot=sorted((cd[i][j]+dd[i][j],M[i],A[j]) for i in range(nm) for j in range(na));print('lowest Orbiter Cd',[tuple(round(v,3) for v in t) for t in tot[:4]])
 for m in(.25,.9,1.5,2,2.5,3,4,5):

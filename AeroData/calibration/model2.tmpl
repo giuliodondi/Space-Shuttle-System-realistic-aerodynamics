@@ -22,6 +22,9 @@ namespace ferram4
         The source stops at Mach 20 (held above), at 25 deg below Mach 2, 30 deg below Mach 3 and 45 deg below Mach 5.
         Above those angles the numbers are an estimate: axial force coefficient held, normal force coefficient growing
         as it does at Mach 3 (Mach 5 for the Mach 3 and 4 rows), less so below Mach 2, a quarter of it at Mach 0.6.
+        Above 50 deg no Mach has wind tunnel data here: axial force coefficient held, normal force coefficient growing as
+        sin^1.723, which is NASA/CR-2001-211267 from 50 to 60 deg at Mach 10; below Mach 5 as the power of the sine that
+        ends at a flat plate's drag at 90 deg.
         */
 
         private static readonly double[] shuttleAoAArr = { @AOA@ };

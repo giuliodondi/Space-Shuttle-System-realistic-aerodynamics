@@ -3,6 +3,8 @@ import sys,csv,math,json,re,numpy as np
 cmf,fj,ex,src,out=sys.argv[1:6]
 F=json.load(open(fj));M,A=F['M'],F['A'];c=12.058
 rows=[l.split() for l in open(cmf)];cm=[float(x) for x in rows[0][1:]];ca=[float(r[0]) for r in rows[1:]]
+import high
+full=A;A=[a for a in A if a<=high.BASE]
 assert ca==A and cm==M[:len(cm)],(ca,A,cm,M)
 T=[[None if rows[j+1][min(i,len(cm)-1)+1]=='.' else int(rows[j+1][min(i,len(cm)-1)+1])/1e5 for j in range(len(A))] for i in range(len(M))]
 i3,i4=M.index(3),M.index(4)
@@ -12,6 +14,7 @@ for i in range(len(M)):
     last=max(j for j in range(len(A)) if T[i][j] is not None)
     for j in range(last+1,len(A)):
         t=(A[j]-A[last])/(A[-1]-A[last]);T[i][j]=T[i][last]+(T[i3][-1]-T[i][last])*t;miss+=1
+A=full;T=high.moment(M,A,T,F['cl'],F['cd'])
 # geometry in the part's frame: y to the nose, z to the belly
 W=(-9.168,);b,tr,sw=23.79,.185,45
 wy=1.9-b/3*(1+2*tr)/(1+tr)*math.tan(math.radians(sw));wz=0
@@ -26,6 +29,7 @@ for l in open(ex):      # later exports state the centre of mass
     if 'centre of mass' in l:C=tuple(float(v) for v in l.split('m:')[1].split(';')[0].split()[1:3]);print('centroid',(wy,wz),'CoM y,z',C,'station X%.0f'%((21.56-C[0])/.0254))
 def toP(cmC,n,x):return cmC+(n*(C[0]-P[0])-x*(C[1]-P[1]))/c
 D={(q['mach'],q['aoa']):-toP(q['rest_cm'],*nx(q['rest_cl'],q['rest_cd'],q['aoa'])) for q in R}
+D=high.held(D,M,A)
 dt=[[D[m,a] for a in A] for m in M]
 # arm the module needs: |Cm| c / |force coefficient|
 arm=[]
@@ -43,7 +47,8 @@ def rep(a,b):
     assert s.count(a)==1,(s.count(a),a);s=s.replace(a,b)
 rep('''        /// <summary> Set by the exporter only''','''        // Pitching moment, positive nose up, about FS 1076.7 in, WL 375 in, on the mean aerodynamic chord of 39.56 ft.
         // Figures 4.1.1.3-1 to -5, whole orbiter as above. Where the source stops (same angles as above) it is an
-        // estimate: a straight line from the last value to Mach 3's at 50 deg.
+        // estimate: a straight line from the last value to Mach 3's at 50 deg. Above 50 deg the centre of pressure moves
+        // aft by 1.1 % of the chord up to 60 deg, as in NASA/CR-2001-211267 at Mach 10, and stays there.
         private static readonly double[,] shuttleCmTable =
         {
 '''+tab(T)+'''

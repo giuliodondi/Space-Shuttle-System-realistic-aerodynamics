@@ -82,6 +82,7 @@
     <Compile Include="FARSpaceShuttleAerodynamicModel.cs" />
     <Compile Include="ShuttleCoefficientExporter.cs" />
     <Compile Include="ShuttleControlSurfaceStall.cs" />
+    <Compile Include="ShuttleElevonAerodynamicModel.cs" />
     <Compile Include="ShuttleGearAerodynamicModel.cs" />
     <Compile Include="ShuttleRudderAerodynamicModel.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

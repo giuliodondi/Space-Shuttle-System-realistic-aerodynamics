@@ -17,6 +17,6 @@ for q in R:
     E[k].append((abs(q['full_cl']-l),abs(q['full_cd']-d),abs(q['full_cm']-w),abs(q['nasa_cm']-w),m,a))
 for k,e in E.items():
     e=np.array(e);print(k,len(e),'mean cl cd cm',e[:,:3].mean(0).round(5),'max',e[:,:3].max(0).round(5),'exporter nasa_cm col max diff %.6f'%e[:,3].max(),'worst cm at',e[e[:,2].argmax(),4:])
-print('rows',len(R),'rest cl/cd change vs export3',[max(abs(q[k]-O[q['mach'],q['aoa']][k]) for q in R) for k in('rest_cl','rest_cd')],'nan',any(v!=v for q in R for v in q.values()))
+print('rows',len(R),'rest cl/cd change vs export3',[max(abs(q[k]-O[q['mach'],q['aoa']][k]) for q in R if (q['mach'],q['aoa']) in O) for k in('rest_cl','rest_cd')],'nan',any(v!=v for q in R for v in q.values()))
 G={(q['mach'],q['aoa']):q for q in R}
 for m in(.25,.6,.9,3,10,20):print(m,[(a,round(G[m,a]['full_cl']/G[m,a]['full_cd'],2),round(G[m,a]['full_cm'],3)) for a in(5,7.5,10,30,35,40)])

@@ -16,7 +16,7 @@ foreach($trial in 1..200){
  # random orthonormal axes, right x up = forward as (1,0,0)x(0,1,0)=(0,0,1)
  $R1=nm (vec ($rnd.NextDouble()-.5) ($rnd.NextDouble()-.5) ($rnd.NextDouble()-.5));$tmp=nm (vec ($rnd.NextDouble()-.5) ($rnd.NextDouble()-.5) ($rnd.NextDouble()-.5))
  $F1=nm (cr $R1 $tmp);$U1=cr $F1 $R1
- $mach=.25+$rnd.NextDouble()*25;$aoa=-9.9+$rnd.NextDouble()*59.8;$beta=if($trial%2){0}else{5};$ar=$aoa*[Math]::PI/180;$br=$beta*[Math]::PI/180
+ $mach=.25+$rnd.NextDouble()*25;$aoa=-9.9+$rnd.NextDouble()*99.8;$beta=if($trial%2){0}else{5};$ar=$aoa*[Math]::PI/180;$br=$beta*[Math]::PI/180
  $vl=vec ([Math]::Sin($br)*[Math]::Cos($ar)) ([Math]::Cos($br)*[Math]::Cos($ar)) ([Math]::Sin($ar))
  $v=lc $R1 $vl.x $U1 $vl.y $F1 $vl.z
  $pl=nm (vec $vl.x $vl.y 0);$pw=lc $R1 $pl.x $U1 $pl.y $F1 0;$perp=nm (cr $F1 $pw);$lift=nm (cr $perp $v)

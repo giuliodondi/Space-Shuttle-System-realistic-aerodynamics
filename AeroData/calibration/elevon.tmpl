@@ -1,0 +1,246 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using ferram4;
+using HarmonyLib;
+using UnityEngine;
+
+namespace FARShuttleAerodynamicModel
+{
+    /// <summary>
+    ///     Elevons and body flap of the orbiter with the forces of NASA's wind tunnel tables. FAR still turns them, but works
+    ///     out their own forces as if they stood neutral, which is what the Orbiter part's delta tables were measured with;
+    ///     what a deflection changes comes from here and goes to the Orbiter part. Not with the external tank on: FAR has
+    ///     them to itself then, as the book is about the orbiter alone.
+    ///     Lift, drag and pitching moment go into the Orbiter part's coefficients, so that FAR's predictions have them too;
+    ///     side force, yaw and roll of the ailerons are added in flight only.
+    /// </summary>
+    internal sealed class ShuttleControlSurfaces
+    {
+        /*
+        "Aerodynamic design data book, Volume 1M: Orbiter vehicle STS-1", November 1980, NASA 19810067693, times 1e5.
+        Changes from neutral, trailing edge down positive, moments about MomentReference, body axes.
+        Elevons together: normal force figures 4.1.1.1-7 to -36, axial force from 4.1.1.2-7, pitching moment from 4.1.1.3-7.
+        Body flap: normal force from 4.1.1.1-37, axial force 4.1.1.2-37 to -65, pitching moment from 4.1.1.3-37.
+        Aileron, per degree of (left - right) / 2, by the mean of the two: side force from 4.2.1.1-43, yaw from 4.2.1.2-47,
+        roll from 4.2.1.3-57. The book's own rule for an aileron's normal force, axial force and pitching moment is the mean
+        of the elevon tables at the two panels' angles (page 4.1.1.2).
+        By Mach, deflection and angle of attack. The source stops at 25 deg below Mach 2, 30 deg below Mach 3, 45 deg below
+        Mach 5 and 50 deg above, and at Mach 20 (yaw and roll say 10 through 20): the last value is held.
+        */
+        private static readonly double[] machArr = { @MACH@ };
+        private static readonly double[] aoaArr = { @AOA@ };
+        private static readonly double[] elevonArr = { @DE@ };
+        private static readonly double[] flapArr = { @DF@ };
+        private static readonly double[] aileronMachArr = { @AMACH@ };
+        private static readonly double[] aileronAoAArr = { @AAOA@ };
+        private static readonly double[] aileronElevonArr = { @ADE@ };
+
+@TABLES@
+        private const double Units = 1e-5;
+
+        // as KSP names the parts, with dots; the second ones are those of the mod's older versions
+        private static readonly string[] LeftNames = { "ShuttleElevonL", "EVELON.L.SHUTTLE" };
+        private static readonly string[] RightNames = { "ShuttleElevonR", "EVELON.R.SHUTTLE" };
+        private static readonly string[] FlapNames = { "ShuttleBodyFlap", "BODY.FLAP.SPACE.SHUTTLE" };
+
+        private readonly Surface left, right, flap;
+
+        /// <summary> Main thread only. One elevon alone is left to FAR. </summary>
+        internal ShuttleControlSurfaces(List<Part> parts, Transform orbiter)
+        {
+            left = Surface.Find(parts, LeftNames, orbiter);
+            right = Surface.Find(parts, RightNames, orbiter);
+            flap = Surface.Find(parts, FlapNames, orbiter);
+            if (left == null || right == null)
+                left = right = null;
+        }
+
+        internal IEnumerable<FARControllableSurface> Modules
+        {
+            get
+            {
+                foreach (Surface surface in new[] { left, right, flap })
+                    if (surface != null)
+                        yield return surface.Module;
+            }
+        }
+
+        /// <summary> The book's deflections in degrees. FAR's solver threads each see the one they work with. </summary>
+        internal void GetDeflections(double aoa, out double leftElevon, out double rightElevon, out double bodyFlap)
+        {
+            leftElevon = left?.Deflection(aoa) ?? 0;
+            rightElevon = right?.Deflection(aoa) ?? 0;
+            bodyFlap = flap?.Deflection(aoa) ?? 0;
+        }
+
+        /// <summary> Change of normal force, axial force and pitching moment (nose up) coefficients </summary>
+        internal static void GetIncrement(double mach, double aoa, double leftElevon, double rightElevon, double bodyFlap,
+                                          out double normal, out double axial, out double pitch)
+        {
+            normal = axial = pitch = 0;
+            double weight = Weight(aoa) * Units;
+            // written so that NaN is outside too
+            if (!(weight > 0) || !(mach >= 0) || double.IsNaN(leftElevon + rightElevon + bodyFlap))
+                return;
+
+            Locate(machArr, mach, out int m, out double fm);
+            Locate(aoaArr, aoa, out int a, out double fa);
+            for (int side = 0; side < 2; side++)
+            {
+                Locate(elevonArr, side == 0 ? leftElevon : rightElevon, out int e, out double fe);
+                normal += Interpolate(elevonNormal, m, fm, e, fe, a, fa) * weight / 2;
+                axial += Interpolate(elevonAxial, m, fm, e, fe, a, fa) * weight / 2;
+                pitch += Interpolate(elevonPitch, m, fm, e, fe, a, fa) * weight / 2;
+            }
+
+            Locate(flapArr, bodyFlap, out int f, out double ff);
+            normal += Interpolate(flapNormal, m, fm, f, ff, a, fa) * weight;
+            axial += Interpolate(flapAxial, m, fm, f, ff, a, fa) * weight;
+            pitch += Interpolate(flapPitch, m, fm, f, ff, a, fa) * weight;
+        }
+
+        /// <summary> Coefficients of side force (to the right), yaw (nose right) and roll (right wing down) </summary>
+        internal static void GetAileron(double mach, double aoa, double leftElevon, double rightElevon,
+                                        out double side, out double yaw, out double roll)
+        {
+            side = yaw = roll = 0;
+            double turn = Weight(aoa) * Units * (leftElevon - rightElevon) / 2;
+            if (!(Math.Abs(turn) > 0) || !(mach >= 0))
+                return;
+
+            Locate(aileronMachArr, mach, out int m, out double fm);
+            Locate(aileronAoAArr, aoa, out int a, out double fa);
+            Locate(aileronElevonArr, (leftElevon + rightElevon) / 2, out int e, out double fe);
+            side = Interpolate(aileronSide, m, fm, e, fe, a, fa) * turn;
+            yaw = Interpolate(aileronYaw, m, fm, e, fe, a, fa) * turn;
+            roll = Interpolate(aileronRoll, m, fm, e, fe, a, fa) * turn;
+        }
+
+        /// <summary> The tables' ends are held up to straight into the belly and 20 deg below; nothing when flying backwards </summary>
+        private static double Weight(double aoa)
+        {
+            double past = Math.Max(aoa - 90, -30 - aoa);
+            return Math.Min(Math.Max(1 - past / 10, 0), 1);
+        }
+
+        private static void Locate(double[] points, double value, out int index, out double fraction)
+        {
+            value = Math.Min(Math.Max(value, points[0]), points[points.Length - 1]);
+            index = 0;
+            while (index < points.Length - 2 && points[index + 1] < value)
+                index++;
+            fraction = (value - points[index]) / (points[index + 1] - points[index]);
+        }
+
+        private static double Interpolate(int[,,] table, int i, double fi, int j, double fj, int k, double fk)
+        {
+            double Along(int m, int n) => table[m, n, k] + (table[m, n, k + 1] - table[m, n, k]) * fk;
+            double low = Along(i, j) + (Along(i, j + 1) - Along(i, j)) * fj;
+            double high = Along(i + 1, j) + (Along(i + 1, j + 1) - Along(i + 1, j)) * fj;
+            return low + (high - low) * fi;
+        }
+
+        private sealed class Surface
+        {
+            internal readonly FARControllableSurface Module;
+            // the part's axes may point against the orbiter's
+            private readonly double aoaSign, deflectionSign;
+
+            private Surface(FARControllableSurface module, Transform orbiter)
+            {
+                Module = module;
+                Transform own = module.part.partTransform;
+                aoaSign = Math.Sign(Vector3.Dot(own.forward, orbiter.forward));
+                deflectionSign = aoaSign * Math.Sign(Vector3.Dot(own.up, orbiter.up));
+            }
+
+            internal static Surface Find(List<Part> parts, string[] names, Transform orbiter)
+            {
+                foreach (Part part in parts)
+                {
+                    if (part == null || part.partInfo == null || Array.IndexOf(names, part.partInfo.name) < 0)
+                        continue;
+                    var module = part.FindModuleImplementing<FARControllableSurface>();
+                    if (module != null)
+                        return new Surface(module, orbiter);
+                }
+
+                return null;
+            }
+
+            internal double Deflection(double aoa)
+            {
+                return (Module.ControlDeflection - NeutralSurfacePatch.Neutral(Module, aoa * aoaSign)) * deflectionSign;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     FAR's forces of the surfaces in the set, as if the controls were neutral: turned only by the part of the angle of
+    ///     attack their configs give them (pitchaxisDueToAoA), as in ShuttleCoefficientExporter's runs.
+    /// </summary>
+    [HarmonyPatch(typeof(FARControllableSurface), "CalculateAoA", typeof(Vector3d))]
+    internal static class NeutralSurfacePatch
+    {
+        // read by FAR's solver threads, so replaced as a whole and compared without asking Unity
+        private static volatile HashSet<FARControllableSurface> active = new HashSet<FARControllableSurface>(new SameObject());
+
+        private static readonly Func<FARControllableSurface, double> AoASign =
+            AccessTools.MethodDelegate<Func<FARControllableSurface, double>>(AccessTools.PropertyGetter(typeof(FARControllableSurface), "AoAsign"));
+        private static readonly Func<FARControllableSurface, Vector3d> GetNormal =
+            AccessTools.MethodDelegate<Func<FARControllableSurface, Vector3d>>(AccessTools.PropertyGetter(typeof(FARControllableSurface), "deflectedNormal"));
+        private static readonly Action<FARControllableSurface, Vector3d> SetNormal =
+            AccessTools.MethodDelegate<Action<FARControllableSurface, Vector3d>>(AccessTools.PropertySetter(typeof(FARControllableSurface), "deflectedNormal"));
+        // the wing's, without the deflection
+        private static readonly Func<FARWingAerodynamicModel, Vector3d, double> WingAoA =
+            AccessTools.MethodDelegate<Func<FARWingAerodynamicModel, Vector3d, double>>(
+                AccessTools.Method(typeof(FARWingAerodynamicModel), "CalculateAoA", new[] { typeof(Vector3d) }), null, false);
+
+        /// <summary> Main thread only. Either may be null. </summary>
+        internal static void Replace(ShuttleControlSurfaces old, ShuttleControlSurfaces now)
+        {
+            var next = new HashSet<FARControllableSurface>(active, new SameObject());
+            if (old != null)
+                next.ExceptWith(old.Modules);
+            if (now != null)
+                next.UnionWith(now.Modules);
+            active = next;
+        }
+
+        /// <summary> In degrees with FAR's sign, for the part's own angle of attack </summary>
+        internal static double Neutral(FARControllableSurface surface, double aoa)
+        {
+            double limit = Math.Abs(surface.maxdeflect);
+            return Math.Min(Math.Max(aoa * surface.pitchaxisDueToAoA * 0.01 * AoASign(surface), -limit), limit);
+        }
+
+        // ReSharper disable InconsistentNaming
+        private static void Prefix(FARControllableSurface __instance, Vector3d velocity, out Vector3d? __state)
+        {
+            __state = null;
+            if (!active.Contains(__instance))
+                return;
+
+            double aoa = WingAoA(__instance, velocity) * 180 / Math.PI;
+            if (double.IsNaN(aoa))
+                return;
+            __state = GetNormal(__instance);
+            double angle = Neutral(__instance, aoa) * Math.PI / 180 * __instance.ctrlSurfFrac;
+            SetNormal(__instance, new Vector3d(0, Math.Sin(angle), Math.Cos(angle)));
+        }
+
+        private static void Finalizer(FARControllableSurface __instance, Vector3d? __state)
+        {
+            if (__state.HasValue)
+                SetNormal(__instance, __state.Value);
+        }
+        // ReSharper restore InconsistentNaming
+
+        private sealed class SameObject : IEqualityComparer<FARControllableSurface>
+        {
+            public bool Equals(FARControllableSurface x, FARControllableSurface y) => ReferenceEquals(x, y);
+            public int GetHashCode(FARControllableSurface surface) => RuntimeHelpers.GetHashCode(surface);
+        }
+    }
+}
